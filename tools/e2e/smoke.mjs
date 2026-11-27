@@ -105,22 +105,49 @@ check('5c. labels from zoom 3', await page.evaluate(() => window.map.getLayer('p
 await page.waitForFunction(() => Object.keys(window.circleAttackData || {}).length > 0, { timeout: 30000 });
 check('6. circleAttackData populated by demo events', true);
 
-// 7./8. theme switch; custom pieces restored; choropleth has intensity
+// 7. the choropleth follows the demo's 24 h Pulse; layer order; country selection
 await page.waitForFunction(() => Object.keys(window.__choropleth.intensities()).length > 0, { timeout: 30000 });
+check('7. choropleth follows the Pulse',
+  await page.evaluate(() => Math.max(...Object.values(window.__choropleth.intensities())) === 1));
+const order = await page.evaluate(() => window.map.getStyle().layers.map((l) => l.id));
+const at = (id) => order.indexOf(id);
+check('7. layer order',
+  at('choropleth') >= 0 && at('country-selected-fill') >= 0 &&
+  at('choropleth') < at('boundaries_country') && at('country-selected-fill') < at('boundaries_country') &&
+  at('country-selected-line') > at('boundaries') && at('country-selected-line') < at('water_waterway_label'),
+  order.join(', '));
+check('7. selected country', await page.evaluate(() => {
+  const filter = () => JSON.stringify(window.map.getFilter('country-selected-line'));
+  window.__choropleth.select('DE');
+  const on = filter() === JSON.stringify(['==', ['get', 'ISO_A2_EH'], 'DE']);
+  window.__choropleth.select(null);
+  return on && filter() === JSON.stringify(['==', ['get', 'ISO_A2_EH'], '']);
+}));
+
+// 8. theme switch; custom pieces restored; choropleth has intensity
 await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
 await page.waitForFunction(() => window.map.isStyleLoaded(), { timeout: 15000 });
 await page.waitForTimeout(1200);
 check('8. attackers restored after setStyle',
   await page.evaluate(() => !!window.map.getSource('attackers') && !!window.map.getLayer('attackers-layer')));
 check('8. countries + choropleth restored',
-  await page.evaluate(() => !!window.map.getSource('countries') && !!window.map.getLayer('choropleth')));
+  await page.evaluate(() => !!window.map.getSource('countries') &&
+    ['choropleth', 'country-hit', 'country-selected-fill', 'country-selected-line'].every((id) => !!window.map.getLayer(id))));
 check('8. at least one non-zero choropleth intensity',
   await page.evaluate(() => Object.values(window.__choropleth.intensities()).some((v) => v > 0)));
 
-// 9. Clear Cache; a later event still renders; choropleth caches empty
-await page.evaluate(() => window.clearMapVisuals());
-check('9. choropleth caches empty after Clear Cache',
-  await page.evaluate(() => Object.keys(window.__choropleth.intensities()).length === 0));
+// 9. Clear Cache drops the heat but keeps the server's country counts; a
+// later event still renders. One evaluate, so no demo event lands in between.
+const afterClear = await page.evaluate(() => {
+  window.__choropleth.recordHeat(50, 10);
+  window.clearMapVisuals();
+  return {
+    countries: Object.keys(window.__choropleth.intensities()).length,
+    heat: Object.keys(window.__choropleth.heat()).length,
+  };
+});
+check('9. country shading survives Clear Cache', afterClear.countries > 0);
+check('9. heat accumulator empty after Clear Cache', afterClear.heat === 0, `heat points: ${afterClear.heat}`);
 await page.waitForFunction(() => Object.keys(window.circleAttackData || {}).length > 0, { timeout: 30000 });
 check('9. later events still render after Clear Cache', true);
 

@@ -72,7 +72,7 @@ step "Shell syntax (sh -n tools/*.sh)"
 for f in tools/*.sh; do sh -n "$f" || fail "syntax: $f"; done
 
 step "Geometry / renderer unit tests (node --test)"
-node --test tests/js/attack-geometry.test.mjs tests/js/attack-renderer.test.mjs tests/js/families.test.mjs tests/js/styles.test.mjs || fail "node --test"
+node --test tests/js/attack-geometry.test.mjs tests/js/attack-renderer.test.mjs tests/js/families.test.mjs tests/js/styles.test.mjs tests/js/choropleth.test.mjs || fail "node --test"
 
 step "ISO coverage (vendor_countries.mjs --verify, offline)"
 node tools/vendor_countries.mjs --verify || fail "countries verify"

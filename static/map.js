@@ -33,6 +33,7 @@ let map = null;                 // the MapLibre instance (window.map per D37)
 let maplibregl = null;          // filled by the awaited dynamic import
 let renderer = null;            // AttackRenderer (WP5)
 let families = null;            // static/families.mjs — the only source of map colours
+let choro = null;               // static/choropleth.mjs — country shading and heat ramp
 let header = null;              // PMTiles header — the zoom authority (§7.4)
 let pmtilesUrl = null;
 let themeRevision = 0;          // §7.6 async-reordering guard
@@ -63,12 +64,11 @@ function installSafeGlobals() {
   window.clearMapVisuals = function () {
     startupTrafficQueue.length = 0;
     pendingRestored.length = 0;
-    choroplethHits.clear();     // D38: all shading state levels reset together
-    intensityCache.clear();
-    heatHits.clear();
+    heatHits.clear();           // country counts are server numbers and stay
   };
 
-  // Replaced synchronously below by the D39 bridge receiver (WP7).
+  // Documented no-op: the old dashboard still calls this D39 bridge, but the
+  // choropleth now follows the Pulse `countries` list (spec decision 9).
   window.updateChoropleth = function () {};
 
   // §7.2: bounded queueing stub (keep-newest); swapped for the real
@@ -296,15 +296,13 @@ function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol
 }
 
 // ---------------------------------------------------------------------------
-// Country activity choropleth (WP7 — D18/D28/D39, §8.5/§8.6).
-// State levels: countryTrackingStats (dashboard authority, never read here)
-//   -> window.updateChoropleth(iso2, absoluteHits)   the ONLY bridge (D39)
-//   -> choroplethHits (renderer-local raw-count mirror)
-//   -> intensityCache (derived)  -> MapLibre feature-state {intensity}
+// Country activity choropleth (spec decision 9). The shading follows the
+// server's Pulse `countries` list — the same numbers as the Top lists — so
+// Clear Cache keeps it. static/choropleth.mjs validates the list and maps it
+// to sqrt-scaled ramp colours; map.js only applies paint properties.
 // ---------------------------------------------------------------------------
-const choroplethHits = new Map();     // iso2 -> absolute hit count (mirror)
-const intensityCache = new Map();     // iso2 -> derived intensity [0,1]
-let choroplethFlushTimer = null;      // batches to at most one flush per second
+let countryCounts = null;             // raw Pulse `countries` list, validated on use
+let selectedIso = null;               // drives both country-selected-* filters
 const SHADING_MODES = ['mixed', 'choropleth', 'heatmap', 'off'];
 let shadingMode = 'mixed';            // D28: shading on by default (zoom crossfade)
 try {
@@ -332,77 +330,90 @@ function choroplethLayerSpec() {
         source: 'countries',
         layout: { visibility: choroplethVisible() ? 'visible' : 'none' },
         // Fill only, no independent outline: the Protomaps boundary lines stay
-        // the visual boundary authority (§8.5). Opacity is driven per country
-        // via a match expression (see applyChoroplethIntensities).
+        // the visual boundary authority (§8.5). Colour and opacity are match
+        // expressions per country (see applyChoroplethIntensities).
         paint: {
-            'fill-color': '#e20074',
+            'fill-color': '#010e15',
             'fill-opacity': 0
         }
     };
 }
 
-// D39 bridge receiver: absolute counts, never deltas — a missed call degrades
-// to a stale value, and renormalisation never needs history replay.
-window.updateChoropleth = function (iso2, absoluteHits) {
-    if (!iso2 || iso2 === 'XX') return;
-    choroplethHits.set(iso2, absoluteHits);
-    scheduleChoroplethFlush();
-};
-
-function scheduleChoroplethFlush() {
-    if (choroplethFlushTimer) return;
-    choroplethFlushTimer = setTimeout(flushChoropleth, 1000);
+// Invisible but always present: the click target for country selection.
+function countryHitLayerSpec() {
+    return { id: 'country-hit', type: 'fill', source: 'countries', paint: { 'fill-opacity': 0 } };
 }
 
-function flushChoropleth() {
-    choroplethFlushTimer = null;
-    if (mapLifecycle !== 'READY' || !map || !map.getLayer('choropleth')) return;
-    // maxHits recomputed on each flush; ALL intensities recomputed from the
-    // raw-count mirror so a new maximum renormalises everything (§8.6).
-    let maxHits = 0;
-    for (const hits of choroplethHits.values()) maxHits = Math.max(maxHits, hits);
-    const denom = Math.log1p(maxHits);
-    intensityCache.clear();
-    for (const [iso, hits] of choroplethHits) {
-        const intensity = denom > 0 ? Math.min(1, Math.max(0, Math.log1p(hits) / denom)) : 0;
-        intensityCache.set(iso, intensity);
-        if (countryIdSet && !countryIdSet.has(iso) && !unmatchedIsoLogged.has(iso)) {
+const selectionFilter = () => ['==', ['get', 'ISO_A2_EH'], selectedIso ?? ''];
+
+function selectedFillLayerSpec() {
+    return {
+        id: 'country-selected-fill', type: 'fill', source: 'countries', filter: selectionFilter(),
+        paint: { 'fill-color': choro.SELECTED_COLOR, 'fill-opacity': 0.12 }
+    };
+}
+
+function selectedLineLayerSpec() {
+    return {
+        id: 'country-selected-line', type: 'line', source: 'countries', filter: selectionFilter(),
+        paint: { 'line-color': choro.SELECTED_COLOR, 'line-width': 1.5 }
+    };
+}
+
+function selectCountry(iso) {
+    selectedIso = (typeof iso === 'string' && /^[A-Z]{2}$/.test(iso)) ? iso : null;
+    if (!map) return;
+    for (const id of ['country-selected-fill', 'country-selected-line']) {
+        if (map.getLayer(id)) map.setFilter(id, selectionFilter());
+    }
+}
+
+// Stores the raw list even before the modules load; it is validated and
+// scaled on every apply, so nothing that arrives early is lost.
+function setCountryCounts(countries) {
+    countryCounts = countries;
+    if (mapLifecycle === 'READY') applyChoroplethIntensities();
+}
+
+function currentIntensities() {
+    return choro ? choro.countryIntensities(countryCounts) : new Map();
+}
+
+function logUnmatchedIsos(intensities) {
+    if (!countryIdSet) return;
+    for (const iso of intensities.keys()) {
+        if (!countryIdSet.has(iso) && !unmatchedIsoLogged.has(iso)) {
             unmatchedIsoLogged.add(iso);
             console.info(`[CHOROPLETH] iso_code ${iso} matches no country polygon (see tools/iso_unsupported.txt)`);
         }
     }
-    applyChoroplethIntensities();
 }
 
-// Documented deviation from HANDOFF-v2 D18/§8.6 mechanics (semantics intact):
-// per-id feature-state on the promoteId GeoJSON source proved unreliable in
-// MapLibre 6.6.0 — individual setFeatureState writes are silently and
-// persistently lost for one (session-varying) id, reproduced in headless AND
-// headed Chromium. Intensities are therefore applied as a deterministic
-// style-level match expression on fill-opacity; the D39 state levels
-// (countryTrackingStats -> bridge -> choroplethHits -> intensityCache ->
-// rendered opacity) are unchanged. promoteId stays on the source for future use.
+// Documented deviation from HANDOFF-v2 D18/§8.6 mechanics: per-id
+// feature-state on the promoteId GeoJSON source proved unreliable in MapLibre
+// 6.6.0 (single writes silently lost), so the shading is a deterministic
+// style-level match expression. promoteId stays on the source for future use.
 function applyChoroplethIntensities() {
-    if (!map || !map.getLayer('choropleth')) return;
-    if (intensityCache.size === 0) {
+    if (!map || !choro || !map.getLayer('choropleth')) return;
+    const intensities = currentIntensities();
+    logUnmatchedIsos(intensities);
+    const colorExpr = choro.fillColorExpression(intensities);
+    const opacityExpr = choro.fillOpacityExpression(intensities);
+    if (!colorExpr || !opacityExpr) {
         map.setPaintProperty('choropleth', 'fill-opacity', 0);
         return;
     }
-    const matchExpr = ['match', ['get', 'ISO_A2_EH']];
-    for (const [iso, intensity] of intensityCache) {
-        matchExpr.push(iso, 0.35 * intensity);   // §8.6 scale: intensity 1 -> opacity 0.35
-    }
-    matchExpr.push(0);
+    map.setPaintProperty('choropleth', 'fill-color', colorExpr);
     if (shadingMode === 'choropleth') {
         // countries-only mode: shading on every zoom level, no crossfade
-        map.setPaintProperty('choropleth', 'fill-opacity', matchExpr);
+        map.setPaintProperty('choropleth', 'fill-opacity', opacityExpr);
         return;
     }
     // Mixed (default): zoom crossfade to the density heatmap — the country
     // shading is the world-view story and fades out where the heatmap fades in
     // (camera expression outside, data expression at the stops).
     map.setPaintProperty('choropleth', 'fill-opacity',
-        ['interpolate', ['linear'], ['zoom'], HEAT_FADE_START, matchExpr, HEAT_FADE_END, 0]);
+        ['interpolate', ['linear'], ['zoom'], HEAT_FADE_START, opacityExpr, HEAT_FADE_END, 0]);
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +447,7 @@ function heatLayerSpec() {
             'heatmap-weight': ['interpolate', ['linear'], ['get', 'w'], 0, 0.3, 1, 1],
             'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 4, 0.9, 7, 1.6],
             'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 4, 16, 7, 40],
+            'heatmap-color': choro.HEAT_COLOR,
             'heatmap-opacity': heatOpacityForMode()
         }
     };
@@ -508,22 +520,32 @@ function flushHeat() {
     map.getSource('heat').setData(heatFeatureCollection());
 }
 
+function firstBoundaryLayerId() {
+    const layers = map.getStyle().layers || [];
+    const boundary = layers.find(l => l.id.startsWith('boundaries'));
+    return boundary ? boundary.id : undefined;
+}
+
 window.__choropleth = {
     readd() {   // called from reAddCustomLayers (§7.6) — per-object guards
         if (!map.getSource('countries')) map.addSource('countries', countriesSourceSpec());
-        if (!map.getLayer('choropleth')) map.addLayer(choroplethLayerSpec(), firstLabelLayerId());
+        // country fills sit under the Protomaps boundaries, the selection
+        // outline and the heat above them, all under the labels
+        const belowBoundaries = firstBoundaryLayerId() ?? firstLabelLayerId();
+        if (!map.getLayer('choropleth')) map.addLayer(choroplethLayerSpec(), belowBoundaries);
+        if (!map.getLayer('country-hit')) map.addLayer(countryHitLayerSpec(), belowBoundaries);
+        if (!map.getLayer('country-selected-fill')) map.addLayer(selectedFillLayerSpec(), belowBoundaries);
         if (!map.getSource('heat')) map.addSource('heat', heatSourceSpec());
         if (!map.getLayer('attack-heat')) map.addLayer(heatLayerSpec(), firstLabelLayerId());
+        if (!map.getLayer('country-selected-line')) map.addLayer(selectedLineLayerSpec(), firstLabelLayerId());
     },
     reapplyFeatureState() {   // ALWAYS after a style (re)load (§7.6)
         applyShadingMode();
+        selectCountry(selectedIso);
         if (map && map.getSource('heat')) map.getSource('heat').setData(heatFeatureCollection());
     },
-    clear() {   // Clear Cache (D38): all state levels reset together
-        choroplethHits.clear();
-        intensityCache.clear();
+    clear() {   // Clear Cache (D38): the heat only — country counts are server numbers
         heatHits.clear();
-        applyChoroplethIntensities();
         if (map && map.getSource('heat')) map.getSource('heat').setData(heatFeatureCollection());
     },
     setMode(mode) {   // settings dropdown: mixed | choropleth | heatmap | off
@@ -537,15 +559,17 @@ window.__choropleth = {
     debug() {   // test/diagnostic aid
         return {
             mode: shadingMode,
-            mirror: choroplethHits.size,
-            cache: intensityCache.size,
+            countries: currentIntensities().size,
+            selected: selectedIso,
             heatPoints: heatHits.size,
-            timerPending: !!choroplethFlushTimer,
             heatTimerPending: !!heatFlushTimer,
         };
     },
-    intensities() {   // test hook: iso2 -> derived intensity [0,1]
-        return Object.fromEntries(intensityCache);
+    intensities() {   // test hook: iso2 -> derived intensity (0,1]
+        return Object.fromEntries(currentIntensities());
+    },
+    select(iso) {   // test hook until Task 6 exposes selectCountry
+        selectCountry(iso);
     },
     heat() {   // test hook: "lat,lng" -> hits
         return Object.fromEntries([...heatHits].map(([k, v]) => [k, v.hits]));
@@ -1353,8 +1377,11 @@ const messageHandlers = {
   Stats: (msg) => {
     handleStats(msg);
   },
-  // read by the redesigned UI; this UI ignores it
-  Pulse: () => {},
+  // the choropleth follows the 24 h Pulse; Plan C moves this into the UI for
+  // the selected range
+  Pulse: (msg) => {
+    if (msg && msg.range === '24h') setCountryCounts(msg.countries);
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1624,10 +1651,11 @@ async function initMap() {
         // D2: awaiting the dynamic imports IS the synchronisation — no load-order
         // globals, no polling. Relative specifiers resolve against map.js's own
         // URL, so this works at both / and /map/ (proven in WP4).
-        [boot, rendererModule, families] = await Promise.all([
+        [boot, rendererModule, families, choro] = await Promise.all([
             import('./map-boot.mjs'),
             import('./attack-renderer.mjs'),
-            import('./families.mjs')
+            import('./families.mjs'),
+            import('./choropleth.mjs')
         ]);
     } catch (e) {
         showMapFailure('Map engine failed to load', String(e));
@@ -1787,10 +1815,10 @@ async function initMap() {
 
     mapLifecycle = 'READY';
 
-    // Choropleth: id set for unmatched-code logging, and a flush for counts
-    // mirrored while the map was still INITIALIZING (WP7)
+    // Choropleth: id set for unmatched-code logging, the Pulse counts that
+    // arrived while the map was still INITIALIZING, and the heat (WP7)
     loadCountryIdSet();
-    scheduleChoroplethFlush();
+    applyChoroplethIntensities();
     scheduleHeatFlush();
 
     // Drain the startup traffic queue in order, then the restore queue (§7.1/§7.2)

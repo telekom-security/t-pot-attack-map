@@ -781,6 +781,7 @@ static/basemaps/sprites/v4/light@2x.json	sha384-dZnGJ0O9HSun3Tk/DlSM1GUzBV1vm7ev
 static/basemaps/sprites/v4/light@2x.png	sha384-hHNJloAHUaHga0g5jGqQGoywkxXoKN0d6wvKsTIsAebDE4RQeMzMzi2ErIB467vP	vendored	protomaps/basemaps-assets@028c18f7	-
 static/bootstrap.min.css	sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB	vendored	npm:bootstrap/dist/css/bootstrap.min.css	5.3.8
 static/chart.umd.js	sha384-hfkuqrKeWFmnTMWN31VWyoe8xgdTADD11kgxmdpx2uyE6j5Az5uZq6u6AKYYmAOw	vendored	npm:chart.js/dist/chart.umd.js	4.5.1
+static/choropleth.mjs	sha384-mXJwjxMO7IzqyqqGvo70EJilc+bGDpdiBNKhqaMHDvzyoUG4ieKRai/iSzage17O	local	repository source	-
 static/data/countries.geojson	sha384-qxk2k0gNbdtv0zCoXdp+fyhEVVhvpkUq8r5evd80H7F7xK6CUU7z0zJYxNajlE/B	generated	tools/vendor_countries.mjs	Natural Earth v5.1.2 50m admin-0 map units
 static/data/countries.geojson.gz	sha384-23Xo+DHTzEYZ6n1yYxXjB3Xv0jK5YOGuCWP+te+eb/sYvHRxCyPsm9ot2SKgdQWb	generated	tools/vendor_countries.mjs	Natural Earth v5.1.2 50m admin-0 map units
 static/families.mjs	sha384-SXjQ+168RdH58JUBYkV42MrS3+RaXpO2ShHhhld1vTs+6IJKbanykdcSl8R7CU18	local	repository source	-
