@@ -104,6 +104,20 @@ check('5c. labels from zoom 3', await page.evaluate(() => window.map.getLayer('p
 // 6. demo event reaches the registries
 await page.waitForFunction(() => Object.keys(window.circleAttackData || {}).length > 0, { timeout: 30000 });
 check('6. circleAttackData populated by demo events', true);
+check('6. hives are hexagon markers with a name', await page.evaluate(() => {
+  const labels = [...document.querySelectorAll('.hive-label')];
+  return document.querySelectorAll('.hive').length > 0 &&
+    labels.length > 0 && labels.every((l) => l.textContent.trim() !== '') &&
+    !document.querySelector('img.honeypot-marker');
+}));
+const dotColours = await page.evaluate(async () => {
+  const { FAMILIES } = await import('/static/families.mjs');
+  const allowed = new Set(FAMILIES.map((f) => f.color));
+  return Object.values(window.circlesObject).map((f) => f.properties.color).filter((c) => !allowed.has(c));
+});
+check('6. dots use family colours only', dotColours.length === 0, dotColours.slice(0, 5).join(', '));
+check('6. a hive ripples on arrival',
+  await page.waitForSelector('.hive.hive-ripple', { timeout: 10000 }).then(() => true, () => false));
 
 // 7. the choropleth follows the demo's 24 h Pulse; layer order; country selection
 await page.waitForFunction(() => Object.keys(window.__choropleth.intensities()).length > 0, { timeout: 30000 });

@@ -1,0 +1,64 @@
+/* static/map.css — map overlays: sensor hives. Colours are the spec 6.1
+   tokens (magenta #E20074, ink #000, glass #ECEFF9, comb lit #38001D). */
+
+/* No `position` here: the hive is the marker element itself, and
+   .maplibregl-marker's position: absolute already anchors the label. */
+.hive {
+  width: 48px;
+  height: 48px;
+  cursor: pointer;
+}
+
+.hive-mark {
+  display: block;
+  overflow: visible;
+}
+
+.hive-core {
+  fill: #E20074;
+  stroke: #000;
+  stroke-width: 1.5;
+}
+
+.hive-ring {
+  fill: none;
+  stroke: #E20074;
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hive-ring-inner { opacity: .45; }
+.hive-ring-outer { opacity: .2; }
+
+.hive-ripple .hive-ring {
+  animation: hive-ripple 1.6s ease-out;
+}
+
+@keyframes hive-ripple {
+  from { transform: scale(1); opacity: .6; }
+  to   { transform: scale(1.6); opacity: 0; }
+}
+
+.hive-label {
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #ECEFF9;
+  background: rgba(0, 0, 0, .72);
+  border: 1px solid #38001D;
+  border-radius: 999px;
+  padding: 2px 8px;
+  pointer-events: none;
+}
+
+.reduce-motion .hive-ripple .hive-ring { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hive-ripple .hive-ring { animation: none; }
+}

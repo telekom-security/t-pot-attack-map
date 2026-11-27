@@ -48,10 +48,11 @@ function warnOnce(tag, message) {
   console.warn(message);
 }
 
-// Attacker-circle calibration (D19, §9.5 — zoom-scaled pixel radius instead of
-// the old metric 50 km circle; values reviewed against the WP1 screenshots):
-const CIRCLE_R1 = 4;   // px radius at zoom 1
-const CIRCLE_R7 = 32;  // px radius at zoom 7
+// Source-dot calibration (D19 — zoom-scaled pixel radius): small solid dots,
+// the arcs and hives carry the eye.
+const CIRCLE_R1 = 2.5; // px radius at zoom 1
+const CIRCLE_R7 = 6;   // px radius at zoom 7
+const HIVE_RIPPLE_MS = 2000; // at most one ripple per hive in this period
 
 // ---------------------------------------------------------------------------
 // Safe globals — installed synchronously, before any await (§13.6, D37, D38)
@@ -206,11 +207,12 @@ function attackersLayerSpec() {
         source: 'attackers',
         paint: {
             'circle-color': ['get', 'color'],
-            'circle-opacity': 0.2,
-            'circle-stroke-color': ['get', 'color'],
-            'circle-stroke-width': 2,
+            'circle-opacity': 0.95,
             // D19: visual-marker semantics — zoom-interpolated pixel radius
-            'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, CIRCLE_R1, 7, CIRCLE_R7]
+            'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, CIRCLE_R1, 7, CIRCLE_R7],
+            'circle-stroke-color': ['get', 'color'],
+            'circle-stroke-width': 3,
+            'circle-stroke-opacity': 0.3
         }
     };
 }
@@ -220,7 +222,8 @@ function syncAttackersSource() {
     if (src) src.setData(attackersFeatureCollection());
 }
 
-function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol) {
+// `color` is familyColor(family) of the newest attack at this location.
+function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol, family) {
     // Only allow 200 circles on the map at a time (LRU by lastSeen, as 3.0.1)
     const keys = Object.keys(circlesObject);
     if (keys.length >= 200 && !circlesObject[srcLatLng.lat + "," + srcLatLng.lng]) {
@@ -241,9 +244,11 @@ function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol
     var key = srcLatLng.lat + "," + srcLatLng.lng;
 
     if (circlesObject[key]) {
-        // Feature exists — update its colour if the protocol changed
-        if (circlesObject[key].properties.color !== color) {
-            circlesObject[key].properties.color = color;
+        // Feature exists — follow the family of the newest attack
+        const props = circlesObject[key].properties;
+        if (props.color !== color || props.family !== family) {
+            props.color = color;
+            props.family = family;
             if (circleAttackData[key]) {
                 circleAttackData[key].lastProtocol = protocol;
                 circleAttackData[key].lastColor = color;
@@ -290,7 +295,7 @@ function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol
     circlesObject[key] = {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [srcLatLng.lng, srcLatLng.lat] },
-        properties: { key: key, color: color }
+        properties: { key: key, color: color, family: family }
     };
     syncAttackersSource();
 }
@@ -612,6 +617,7 @@ function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLat
         if (markersObject[oldestKey]) markersObject[oldestKey].remove();
         delete markersObject[oldestKey];
         delete markerAttackData[oldestKey];
+        lastHiveRipple.delete(oldestKey);
     }
 
     var key = dstLatLng.lat + "," + dstLatLng.lng;
@@ -632,33 +638,85 @@ function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLat
         };
     }
 
-    const img = document.createElement('img');
-    img.src = 'static/images/honeypot-marker.svg';
-    img.width = 48;
-    img.height = 48;
-    img.className = 'honeypot-marker';
-    img.alt = 'Honeypot';
-
-    // Leaflet used iconAnchor [24,40] on a 48x48 icon: anchor 'bottom' + 8 px up.
-    const marker = new maplibregl.Marker({ element: img, anchor: 'bottom', offset: [0, 8] })
+    const element = createHiveElement(tpot_hostname);
+    const marker = new maplibregl.Marker({ element: element, anchor: 'center' })
         .setLngLat([dstLatLng.lng, dstLatLng.lat])
         .addTo(map);
 
     const popup = new maplibregl.Popup({
         maxWidth: '400px',
-        offset: [0, -48],
+        offset: [0, -24],
         className: 'modern-popup honeypot-popup'
     });
     installPopupClamp(popup);
     marker.setPopup(popup);
 
     // Popup content is (re)built on click, replacing the old refresh-on-click logic
-    img.addEventListener('click', function () {
+    element.addEventListener('click', function () {
         popup.setDOMContent(createHoneypotPopup(markerAttackData[key]));
     });
-    img.style.cursor = 'pointer';
 
     markersObject[key] = marker;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Pointy-top hexagon of radius r around the origin, as an SVG points list.
+function hexPoints(r) {
+    const points = [];
+    for (let i = 0; i < 6; i++) {
+        const a = (-90 + 60 * i) * Math.PI / 180;
+        points.push(`${Math.round(r * Math.cos(a) * 100) / 100},${Math.round(r * Math.sin(a) * 100) / 100}`);
+    }
+    return points.join(' ');
+}
+
+// The sensor name comes from the event stream: textContent and attributes only.
+function createHiveElement(name) {
+    const label = (typeof name === 'string' && name.trim() !== '') ? name : 'T-Pot';
+    const hive = document.createElement('div');
+    hive.className = 'hive';
+    hive.setAttribute('role', 'img');
+    hive.setAttribute('aria-label', `Sensor ${label}`);
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'hive-mark');
+    svg.setAttribute('width', '48');
+    svg.setAttribute('height', '48');
+    svg.setAttribute('viewBox', '-24 -24 48 48');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const [cls, r] of [['hive-ring hive-ring-outer', 21], ['hive-ring hive-ring-inner', 15], ['hive-core', 9]]) {
+        const polygon = document.createElementNS(SVG_NS, 'polygon');
+        polygon.setAttribute('class', cls);
+        polygon.setAttribute('points', hexPoints(r));
+        svg.appendChild(polygon);
+    }
+    hive.appendChild(svg);
+
+    const text = document.createElement('span');
+    text.className = 'hive-label';
+    text.textContent = label;
+    hive.appendChild(text);
+    // one listener per element: with `animation: none` animationend never
+    // fires, and a listener per ripple would pile up
+    hive.addEventListener('animationend', () => hive.classList.remove('hive-ripple'));
+    return hive;
+}
+
+const lastHiveRipple = new Map(); // hive key -> time of its last ripple
+
+// Restart the hive's CSS ripple, at most once per HIVE_RIPPLE_MS per hive.
+function rippleHive(key) {
+    if (renderer && renderer.reducedMotion) return;
+    const marker = markersObject[key];
+    if (!marker) return;
+    const now = Date.now();
+    if (now - (lastHiveRipple.get(key) ?? -Infinity) < HIVE_RIPPLE_MS) return;
+    lastHiveRipple.set(key, now);
+    const el = marker.getElement();
+    el.classList.remove('hive-ripple');
+    void el.offsetWidth; // reflow, so the animation starts again
+    el.classList.add('hive-ripple');
 }
 
 // ---------------------------------------------------------------------------
@@ -1309,13 +1367,15 @@ function renderMapTraffic(msg) {
         };
     }
 
-    addCircle(msg.country, msg.iso_code, msg.src_ip, msg.ip_rep, msg.color, srcLatLng, msg.protocol);
+    const family = families.familyOf(msg);
+    addCircle(msg.country, msg.iso_code, msg.src_ip, msg.ip_rep, families.familyColor(family), srcLatLng, msg.protocol, family);
     addMarker(msg.dst_country_name, msg.dst_iso_code, msg.dst_ip, msg.tpot_hostname, dstLatLng);
     recordHeatHit(srcLatLng.lat, srcLatLng.lng);   // density heatmap accumulator
 
     // Transient animation — the tab-wake suppression of 3.0.1 is preserved
     if (renderer && !document.hidden && !isWakingUp) {
         renderer.spawn(toAttackEvent(msg));
+        rippleHive(dstKey);
     }
 
     // Attack bookkeeping (as 3.0.1, without the pointless Promise.all)
@@ -1324,7 +1384,11 @@ function renderMapTraffic(msg) {
         port: msg.dst_port,
         honeypot: msg.honeypot,
         timestamp: new Date(),
-        src_ip: msg.src_ip
+        src_ip: msg.src_ip,
+        family: family,
+        iso_code: msg.iso_code,
+        dst_port: msg.dst_port,
+        tpot_hostname: msg.tpot_hostname
     };
 
     circleAttackData[srcKey].attacks.push(attackData);
@@ -1479,11 +1543,16 @@ function restoreMarkerData(restoredMsg, srcLatLng, dstLatLng, originalEvent) {
     }
 
     // Add attack data to source location
+    const family = families.familyOf(restoredMsg);
     const attackData = {
         protocol: restoredMsg.protocol,
         port: restoredMsg.dst_port,
         timestamp: new Date(originalEvent.timestamp),
-        src_ip: restoredMsg.src_ip
+        src_ip: restoredMsg.src_ip,
+        family: family,
+        iso_code: restoredMsg.iso_code,
+        dst_port: restoredMsg.dst_port,
+        tpot_hostname: restoredMsg.tpot_hostname
     };
 
     circleAttackData[srcKey].attacks.push(attackData);
@@ -1531,7 +1600,7 @@ function restoreMarkerData(restoredMsg, srcLatLng, dstLatLng, originalEvent) {
 
     // Add visual elements (circle for attacker and marker for honeypot)
     addCircle(restoredMsg.country, restoredMsg.iso_code, restoredMsg.src_ip,
-             restoredMsg.ip_rep, restoredMsg.color, srcLatLng, restoredMsg.protocol);
+             restoredMsg.ip_rep, families.familyColor(family), srcLatLng, restoredMsg.protocol, family);
     addMarker(restoredMsg.dst_country_name, restoredMsg.dst_iso_code,
              restoredMsg.dst_ip, restoredMsg.tpot_hostname, dstLatLng);
     recordHeatHit(srcLatLng.lat, srcLatLng.lng);
@@ -1809,6 +1878,7 @@ async function initMap() {
             delete markersObject[k];
         }
         for (const k of Object.keys(markerAttackData)) delete markerAttackData[k];
+        lastHiveRipple.clear();
         syncAttackersSource();
         if (window.__choropleth) window.__choropleth.clear();
     };
