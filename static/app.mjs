@@ -1,6 +1,8 @@
 // static/app.mjs — the page: state, the socket, the header, the band, the live feed, the family
-// chips, the filter bar and the attacker popup, and the map through window.AttackMapCore. map.js is a deferred classic script before this module, so the facade exists
-// when this runs; the map itself may still be loading or may have failed, and the page works either way.
+// chips, the filter bar, the attacker popup, the Top panel and the card in its slot, and the map
+// through window.AttackMapCore. map.js is a deferred classic script before this module, so the
+// facade exists when this runs; the map itself may still be loading or may have failed, and the
+// page works either way.
 
 import { matches } from './live-filter.mjs';
 import { RANGES, createStore, filterOf, initialState, toSearch } from './ui/state.mjs';
@@ -16,6 +18,8 @@ import { openCache } from './ui/cache.mjs';
 import { FEED_ROWS, mountFeed } from './ui/feed.mjs';
 import { FILTER_KEYS, mountChips, mountFilterBar } from './ui/chips.mjs';
 import { attackerPopup } from './ui/popup.mjs';
+import { mountTopPanel } from './ui/top-panel.mjs';
+import { countryModel, mountCard, sourceModel } from './ui/card.mjs';
 
 const URL_KEYS = ['range', 'layers', 'families', 'country', 'src', 'port', 'honeypot', 'sensor', 'view', 'kiosk'];
 const STORED_KEYS = ['range', 'layers', 'bandFolded', 'topCollapsed'];
@@ -23,6 +27,8 @@ const DEMO_MS = 15000;
 const TOAST_MS = 2000;
 const BACKLOG = 60;        // recent unpaused events, for the feed after a filter change
 const PENDING_MAX = 500;   // Traffic that came in before the cache opened
+const ISO2 = /^[A-Z]{2}$/;
+const SENSOR_ZOOM = 4;
 
 const $ = (id) => document.getElementById(id);
 const core = window.AttackMapCore ?? null;
@@ -209,9 +215,13 @@ const popupActions = {
   },
 };
 
+/** The popup at the source's dot; without a dot (or without a map) the source card. */
 function openSource(ip, opener = null) {
   const at = core?.sourceAt(ip) ?? null;
-  if (!at) return;   // not on the map: the source card (Task 7)
+  if (!at) {
+    openCard({ kind: 'source', ip }, opener);
+    return;
+  }
   const node = attackerPopup({
     ip, seen: session.ip(ip), info24h: sourceInfo(pulseFor('24h'), ip), range: store.get().range, actions: popupActions,
   });
@@ -220,12 +230,11 @@ function openSource(ip, opener = null) {
   if (!handle) return;
   popup = { ip, handle, opener };
   store.set({ popup: ip });
-  core.selectSource(ip);
+  syncSelection();
   handle.on('close', () => {
     if (popup?.handle !== handle) return;
     popup = null;
     store.set({ popup: null });
-    core.selectSource(null);
   });
 }
 
@@ -237,6 +246,114 @@ function closePopup() {
 
 core?.on('source-click', ({ ip }) => openSource(ip));
 
+// ---------- the Top panel and the card in its slot ----------
+
+const topEl = $('top-panel');
+const cardEl = $('card');
+let cardOpener = null;   // the element a card was opened from by keyboard
+
+/** The map shows the store's selection: the card's country, the popup's or the card's source. */
+function syncSelection() {
+  const { card: c, popup: ip } = store.get();
+  core?.selectCountry(c?.kind === 'country' ? c.iso : null);
+  core?.selectSource(ip ?? (c?.kind === 'source' ? c.ip : null));
+}
+
+// keyboard opens focus the card itself, so Tab goes on to its buttons and Space still pauses
+function openCard(next, opener = null) {
+  cardOpener = opener;
+  if (topEl.contains(document.activeElement)) document.activeElement.blur();   // it hides
+  store.set({ card: next });
+  if (opener && !cardEl.hidden) cardEl.focus();
+}
+
+function openCountry(iso, { name = null, opener = null, fly = false } = {}) {
+  if (typeof iso !== 'string' || !ISO2.test(iso)) return;
+  openCard({ kind: 'country', iso, name: typeof name === 'string' ? name : null }, opener);
+  if (fly) core?.focusCountry(iso);
+}
+
+/** keyboard: Esc, or Enter or Space on Back or Close; focus goes back to where the card came from */
+function closeCard(keyboard = false) {
+  if (store.get().card === null) return;
+  const focused = cardEl.contains(document.activeElement);
+  const opener = cardOpener;
+  cardOpener = null;
+  if (focused) document.activeElement.blur();
+  store.set({ card: null });
+  if (!focused || !keyboard) return;
+  if (opener?.isConnected && !cardEl.contains(opener) && !opener.closest('[hidden]')) opener.focus();
+  else topPanel.focusTab();
+}
+
+function renderCard() {
+  const { card: c, range } = store.get();
+  if (c?.kind === 'country') {
+    card.showCountry(countryModel({
+      iso: c.iso, name: c.name ?? names.country(c.iso), pulse: pulseFor(range), local: session.country(c.iso), range,
+    }));
+  } else if (c?.kind === 'source') {
+    card.showSource(sourceModel({ ip: c.ip, info24h: sourceInfo(pulseFor('24h'), c.ip), seen: session.ip(c.ip), range }));
+  } else {
+    card.hide();
+  }
+  topEl.hidden = !cardEl.hidden;
+}
+
+function showSensor(name, at = null) {
+  if (typeof name !== 'string' || name === '') return;
+  store.set({ sensor: name });
+  if (Number.isFinite(at?.lng) && Number.isFinite(at?.lat)) core?.flyTo({ lng: at.lng, lat: at.lat, zoom: SENSOR_ZOOM });
+}
+
+function onTopRow(tab, row, el, ev) {
+  const opener = ev?.detail === 0 ? el : null;
+  if (tab === 'countries') openCountry(row.iso, { opener, fly: true });
+  else if (tab === 'sources') openSource(row.ip, opener);
+  else if (tab === 'services') store.set({ port: row.port });
+  else if (tab === 'honeypots') store.set({ honeypot: row.label });
+  else if (tab === 'sensors') showSensor(row.label, row.lat === null ? null : { lng: row.lon, lat: row.lat });
+}
+
+// hovering a country or source row previews it on the map; leaving restores the selection
+function previewRow(tab, row) {
+  if (tab === 'countries') core?.selectCountry(row.iso);
+  else if (tab === 'sources') core?.selectSource(row.ip);
+  else syncSelection();
+}
+
+const topPanel = mountTopPanel(topEl, { store, now, onRow: onTopRow, onHover: previewRow });
+const card = mountCard(cardEl, {
+  actions: {
+    back: (keyboard) => closeCard(keyboard),
+    close: (keyboard) => closeCard(keyboard),
+    onlyCountry: (iso) => store.set({ country: iso }),
+    openSource: (ip, opener) => openSource(ip, opener),
+    onlySource: popupActions.only,
+    copy: popupActions.copy,
+  },
+});
+
+core?.on('country-click', ({ iso, name }) => openCountry(iso, { name }));
+core?.on('sensor-click', ({ name, lngLat }) => showSensor(name, lngLat));
+
+// The camera keeps clear of the right-hand slot: the card, else the Top panel unless it is folded.
+let padRight = null;
+function relayout(force = false) {
+  const inset = parseFloat(getComputedStyle(stage).getPropertyValue('--inset')) || 16;
+  const slot = !cardEl.hidden ? cardEl : !topEl.hidden && store.get().topCollapsed !== true ? topEl : null;
+  const width = slot ? slot.getBoundingClientRect().width : 0;
+  const right = width > 0 ? Math.round(width + 2 * inset) : 0;
+  if (!force && right === padRight) return;
+  padRight = right;
+  core?.setPadding({ right });
+}
+if (typeof ResizeObserver === 'function') {
+  const observer = new ResizeObserver(() => relayout());
+  observer.observe(topEl);
+  observer.observe(cardEl);
+}
+
 // ---------- state ----------
 
 store.subscribe((state, keys) => {
@@ -245,7 +362,11 @@ store.subscribe((state, keys) => {
     band.render({ jump: true });
     pushCountries();
     renderChips();
+    topPanel.render(pulses.get(state.range));
   }
+  if (changed('card') || changed('range')) renderCard();
+  if (changed('card') || changed('popup')) syncSelection();
+  if (changed('card') || changed('topCollapsed')) relayout();
   if (changed('layers')) core?.setLayers(state.layers);
   if (changed('view')) syncGlobe(state);
   if (changed('bandFolded')) band.setFolded(state.bandFolded);
@@ -270,6 +391,8 @@ syncGlobe(store.get());
 feed.setPaused(store.get().paused);
 feed.setRate(0);
 renderFilter();
+renderCard();
+relayout();
 if (settings.reduceMotion === 'on') {
   document.documentElement.classList.add('reduce-motion');
   core?.setReducedMotion(true);
@@ -285,9 +408,10 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault();
     togglePause();
   } else if (action === 'escape') {
-    const step = escapeStep({ menu: header.menuOpen(), popup: store.get().popup !== null });
+    const step = escapeStep({ menu: header.menuOpen(), popup: store.get().popup !== null, card: store.get().card !== null });
     if (step === 'menu') header.closeMenus();
     else if (step === 'popup') closePopup();
+    else if (step === 'card') closeCard(true);
   }
 });
 
@@ -301,10 +425,12 @@ function onMessage(msg) {
     // receipt in real time; the skew hook only moves the clock that judges staleness
     if (!pulses.put(msg, Date.now())) return;
     if (liveFilter) renderFilter();   // names the Pulse may know now
+    if (store.get().card) renderCard();   // a source card reads the 24h Pulse in any range
     if (msg.range !== store.get().range) return;
     band.render({ fresh: true });
     pushCountries();
     renderChips();
+    topPanel.render(pulses.get(msg.range));
   }
 }
 
@@ -320,6 +446,7 @@ connect({
 setInterval(() => {
   band.tick();
   feed.setRate(rate.perMinute());
+  topPanel.tick();
 }, 1000);
 
 // ---------- test hook ----------
@@ -334,4 +461,5 @@ window.__ui = Object.freeze({
   },
   cacheKind: () => cache?.kind ?? null,
   cacheRecent: (n) => (cache ?? NO_CACHE).recent(n),
+  relayout: () => relayout(true),
 });

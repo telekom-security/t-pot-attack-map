@@ -187,6 +187,7 @@ const clicked = await safe(page.evaluate(async () => {
 }));
 check('6b. a click on a country reports it',
   JSON.stringify(clicked) === JSON.stringify({ iso: 'DE', name: 'Germany' }), JSON.stringify(clicked));
+await page.keyboard.press('Escape');   // the page opened the country card for that click
 check('6b. an unseen source IP is remembered', await safe(page.evaluate(() => {
   const core = window.AttackMapCore;
   core.selectSource('198.51.100.250');
@@ -305,7 +306,7 @@ await page.evaluate(() => {
   core.selectCountry(null);
   core.selectSource(null);
   core.setLayers('mixed');
-  core.setPadding({});
+  window.__ui.relayout();   // the page owns the padding
   core.resetView();
 });
 
@@ -554,6 +555,143 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
     !!r && r.opened && !r.focused && r.paused === true && r.after.paused === false && !r.after.popup && r.after.search === '',
     JSON.stringify({ dot, ...r }));
 }
+{
+  // U13: ten rows of the selected range's Pulse; the Sensors tab only with more than one sensor
+  await page.waitForFunction(() => document.querySelectorAll('#top-rows > .rank-row').length > 0, null, { timeout: 10000 })
+    .catch(() => {});
+  const list = await safe(page.evaluate(() => {
+    const entry = window.__ui.pulse(window.__ui.state().range);
+    return {
+      want: (entry?.pulse.countries ?? []).slice(0, 10).map((c) => window.__fmt(c.count)),
+      got: [...document.querySelectorAll('#top-rows > .rank-row .count')].map((n) => n.textContent),
+      tabs: [...document.querySelectorAll('#top-tabs [role="tab"]')].map((t) => t.dataset.tab),
+      sensors: entry?.pulse.sensors.length ?? 0,
+      visible: !document.getElementById('top-panel').hidden,
+    };
+  }));
+  await page.focus('#top-tabs [aria-selected="true"]').catch(() => {});
+  await page.keyboard.press('ArrowRight');
+  const moved = await safe(page.evaluate(() => ({
+    focused: document.activeElement?.dataset?.tab ?? null,
+    selected: document.querySelector('#top-tabs [aria-selected="true"]')?.dataset.tab ?? null,
+    state: window.__ui.state().topTab,
+    first: document.querySelector('#top-rows > .rank-row .name')?.textContent ?? null,
+    want: window.__ui.pulse(window.__ui.state().range)?.pulse.top_sources[0]?.ip ?? null,
+  })));
+  await page.keyboard.press('ArrowLeft');
+  const back = await page.evaluate(() => {
+    const tab = window.__ui.state().topTab;
+    document.activeElement?.blur();
+    return tab;
+  });
+  check('U13. the Top panel matches the Pulse',
+    !!list && list.visible && list.want.length >= 10 && JSON.stringify(list.got) === JSON.stringify(list.want) &&
+    list.tabs.includes('sensors') === (list.sensors > 1) && list.sensors > 1 &&
+    !!moved && moved.focused === 'sources' && moved.selected === 'sources' && moved.state === 'sources' &&
+    !!moved.want && moved.first === moved.want && back === 'countries',
+    JSON.stringify({ list, moved, back }));
+}
+check('U14. the camera keeps clear of the panel',
+  await safe(page.evaluate(() => window.AttackMapCore.state().padding.right >= 440)),
+  JSON.stringify(await safe(page.evaluate(() => window.AttackMapCore.state().padding))));
+{
+  // U15: clear() first, so the click at Germany cannot hit a source dot
+  const clickGermany = () => page.evaluate(() => {
+    window.AttackMapCore.clear();
+    window.map.fire('click', { point: window.map.project([10.4, 51.1]), lngLat: { lng: 10.4, lat: 51.1 } });
+  });
+  const shown = () => page.evaluate(() => ({
+    card: !document.getElementById('card').hidden,
+    top: !document.getElementById('top-panel').hidden,
+    title: document.querySelector('#card .card-title')?.textContent ?? null,
+    selected: window.AttackMapCore.state().country,
+  }));
+  await clickGermany();
+  const opened = await shown();
+  await page.click('#card-back', { timeout: 5000 }).catch(() => {});
+  const back = await shown();
+  await clickGermany();
+  await page.keyboard.press('Escape');
+  const escaped = await shown();
+  await clickGermany();
+  await page.click('#card button:has-text("Only Germany on the map")', { timeout: 5000 }).catch(() => {});
+  const search = await page.evaluate(() => location.search);
+  await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+  const after = await page.evaluate(() => location.search);
+  await page.keyboard.press('Escape');
+  const closed = await shown();
+  check('U15. a country click opens its card',
+    opened.card && !opened.top && opened.title === 'Germany' && opened.selected === 'DE' &&
+    !back.card && back.top && back.selected === null && !escaped.card && escaped.top &&
+    search === '?country=DE' && after === '' && !closed.card && closed.top,
+    JSON.stringify({ opened, back, escaped, search, after, closed }));
+}
+{
+  // U15b: the top country always has a detail, so its card draws the sparkline
+  await page.click('#top-tabs [data-tab="countries"]', { timeout: 5000 }).catch(() => {});
+  await page.click('#top-rows > .rank-row', { timeout: 5000 }).catch(() => {});
+  await page.mouse.move(1200, 40);   // off the panel, so its hover preview leaves the next checks alone
+  await page.waitForTimeout(300);
+  const spark = await page.evaluate(() => {
+    const s = document.querySelector('#card:not([hidden]) .card-spark > #card-spark');
+    const r = s?.getBoundingClientRect();
+    return s ? { w: Math.round(r.width), h: Math.round(r.height), line: (s.querySelector('.spark-now').getAttribute('d') ?? '').length } : null;
+  });
+  await page.keyboard.press('Escape');
+  const closed = await page.evaluate(() => document.getElementById('card').hidden);
+  check('U15b. the country card draws its sparkline',
+    !!spark && spark.w > 200 && spark.h === 40 && spark.line > 0 && closed, JSON.stringify({ spark, closed }));
+}
+{
+  // U16: one evaluate, so no live event can bring the dot back between clear() and the click
+  const r = await safe(page.evaluate(() => {
+    document.querySelector('#top-tabs [data-tab="sources"]')?.click();
+    const row = document.querySelector('#top-rows > .rank-row');
+    if (!row) return null;
+    window.AttackMapCore.clear();
+    row.click();
+    const card = document.querySelector('#card:not([hidden]) .source-card');
+    return {
+      ip: row.dataset.key,
+      shown: card?.querySelector('.ip-big')?.textContent ?? null,
+      // the demo's top source has usually been seen already, so either truthful note counts
+      note: /Not seen on the map in this session|Not on the map right now \u00B7 seen [\d,.]+ \u00D7 in this session/
+        .test(card?.textContent ?? ''),
+      popup: !!document.querySelector('.am-popup'),
+      selected: window.AttackMapCore.state().source,
+    };
+  }));
+  await page.keyboard.press('Escape');
+  const closed = await page.evaluate(() => document.getElementById('card').hidden && window.AttackMapCore.state().source === null);
+  check('U16. a Sources row without a dot opens the source card',
+    !!r && !!r.ip && r.shown === r.ip && r.note && !r.popup && r.selected === r.ip && closed,
+    JSON.stringify({ ...r, closed }));
+}
+{
+  const r = await safe(page.evaluate(() => {
+    document.querySelector('#top-tabs [data-tab="services"]')?.click();
+    const row = document.querySelector('#top-rows > .rank-row');
+    if (!row) return null;
+    row.click();
+    const bar = document.getElementById('filter-bar');
+    return {
+      port: Number(row.dataset.key),
+      search: location.search,
+      filter: window.AttackMapCore.state().filter?.port ?? null,
+      bar: bar.hidden ? null : bar.textContent,
+    };
+  }));
+  await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+  const after = await page.evaluate(() => {
+    document.querySelector('#top-tabs [data-tab="countries"]')?.click();
+    document.activeElement?.blur();
+    return location.search;
+  });
+  check('U17. a Services row sets Only this service',
+    !!r && r.port > 0 && r.search === `?port=${r.port}` && r.filter === r.port && !!r.bar && r.bar.includes(`Port ${r.port}`) &&
+    after === '',
+    JSON.stringify({ ...r, after }));
+}
 // U12 reloads page 1, so the CSP violations so far are kept for the closing check
 const cspBeforeReload = await page.evaluate(() => window.__cspViolations.slice());
 {
@@ -623,6 +761,15 @@ await page.close();
   check('10. the feed still gets rows after map failure',
     await p2.waitForFunction(() => document.querySelectorAll('#feed-rows > *').length > 0, null, { timeout: 10000 })
       .then(() => true, () => false));
+  await p2.waitForFunction(() => document.querySelectorAll('#top-rows > .rank-row').length > 0, null, { timeout: 10000 })
+    .catch(() => {});
+  check('10. a Sources row opens the source card', await safe(p2.evaluate(() => {
+    document.querySelector('#top-tabs [data-tab="sources"]')?.click();
+    const row = document.querySelector('#top-rows > .rank-row');
+    row?.click();
+    const card = document.querySelector('#card:not([hidden]) .source-card');
+    return !!row && card?.querySelector('.ip-big')?.textContent === row.dataset.key;
+  })));
   check('10. AttackMapCore setters throw nothing in FAILED', await safe(p2.evaluate(() => {
     const c = window.AttackMapCore;
     c.setFilter({ families: ['shell'] }); c.setLayers('countries'); c.selectCountry('DE');

@@ -12,7 +12,7 @@
         <!-- Integrity: python3 update_hashes.py (openssl dgst -sha384 -binary FILE | openssl base64 -A) -->
         <link rel="stylesheet" href="static/maplibre-gl.css" integrity="sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5hhckfuIiIUflLE">
         <link rel="stylesheet" href="static/map.css" integrity="sha384-yogZXgKOXHTEqzx2kT11KwABryiW8Ta2n/bBoowERJZojzpC/vIEUVtvzoxUxYQ9">
-        <link rel="stylesheet" href="static/app.css" integrity="sha384-xQ1oGGY+uMK8W2QLnuEIZ/cmVF2tm+Gdrduoa2XXhRNB7F2ssPw/pVnf17hRB5oo">
+        <link rel="stylesheet" href="static/app.css" integrity="sha384-KvajEFD7/QzmtVkS7mYqDIk6rD1NCjTnp+McKykxl4lWUXrls6YwtQ7m9NaQQe4q">
 
         <!-- The module graph: map.js imports the map modules, app.mjs the UI modules.
              modulepreload warms and integrity-pins every one of them (HANDOFF-v2 §14.4). -->
@@ -44,6 +44,8 @@
         <link rel="modulepreload" href="static/ui/feed.mjs" integrity="sha384-ia+sUO+iav8WzJBRFpDy2rgbyV8X6Sqbif7zNLpR6FJrDFKWtL/taPo1kk691+ki">
         <link rel="modulepreload" href="static/ui/chips.mjs" integrity="sha384-iUH5a4Q/7wiHw/Pr2mr9JpOr5FHaf/X6CLVGoPo9GVlaMHIy7cemzEqZmyndP1ai">
         <link rel="modulepreload" href="static/ui/popup.mjs" integrity="sha384-tG/Kv828cxh7YrczPVvtRagIV/sikfTtGoNU040yJuOOPFHz5T3sgYqM2z9Dqgsg">
+        <link rel="modulepreload" href="static/ui/top-panel.mjs" integrity="sha384-p3PUxBLdSfPm4TYtq+07ws0ah8JdM32dbF4Gj/r5JFoVOhaG/whE7kWk24jo02hk">
+        <link rel="modulepreload" href="static/ui/card.mjs" integrity="sha384-/JVBKFy8Gfs+s1NQWluYqVvJCuwfjt6pSEz3iRu1LmfNksUYXTHtDbHU9b9L4zc8">
     </head>
 
     <body class="app">
@@ -160,6 +162,27 @@
                     <button id="ctl-globe" type="button" title="Globe (g)" aria-pressed="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-globe"/></svg></button>
                 </div>
             </div>
+            <aside class="panel top-panel" id="top-panel" aria-labelledby="top-title">
+                <div class="panel-head">
+                    <h2 id="top-title">Top countries</h2>
+                    <button class="mini-button" id="top-collapse" type="button" title="Fold the Top lists" aria-controls="top-body" aria-expanded="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-up"/></svg></button>
+                </div>
+                <div class="top-body" id="top-body">
+                    <div class="tabs" id="top-tabs" role="tablist" aria-label="Top lists"></div>
+                    <div class="rank" id="top-rows" role="tabpanel"></div>
+                    <div class="panel-foot"><span id="top-updated"></span><a id="top-drawer" href="#" hidden>All in the analysis <span class="kbd">d</span></a></div>
+                </div>
+            </aside>
+            <aside class="panel card card-panel" id="card" tabindex="-1" hidden>
+                <div class="panel-head">
+                    <button class="mini-button back" id="card-back" type="button" title="Back to the Top lists"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-left"/></svg>Top lists</button>
+                    <span class="spacer"></span>
+                    <button class="mini-button" id="card-close" type="button" title="Close (Esc)" aria-label="Close"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-close"/></svg></button>
+                </div>
+                <div class="card-body" id="card-body"></div>
+                <!-- the card's sparkline; card.mjs moves it into place (gradients cannot be built through ui/dom.mjs) -->
+                <svg class="spark" id="card-spark" aria-hidden="true" hidden><defs><linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1"><stop class="stop-top" offset="0"/><stop class="stop-bottom" offset="1"/></linearGradient></defs><path class="spark-area"/><path class="spark-before"/><path class="spark-now"/><path class="spark-end"/></svg>
+            </aside>
             <section class="panel feed" id="feed" aria-labelledby="feed-title">
                 <div class="panel-head">
                     <h2 id="feed-title">Live attacks<span id="feed-suffix"></span></h2>
@@ -174,6 +197,6 @@
         </main>
 
         <script src="static/map.js" defer integrity="sha384-FmjOwVJKxqF+YsK3/r9nMmjkvEhQmCdOKvmr0jio3g7B9QDT2NAxj/xtRYusfhcX"></script>
-        <script type="module" src="static/app.mjs" integrity="sha384-jwRxIE6lQZS7jgFM+uJCoWSUL6KNqmCmn9ZGnNJjT8LrD7DZP26mHwlxUvVuYQ9j"></script>
+        <script type="module" src="static/app.mjs" integrity="sha384-NnUIsffrIQEcgJ16xhv1XxL+UWSwSMwRIdZ3oK6oOpmVEJdZ0ioMCXr2mpkRoHZ6"></script>
     </body>
 </html>
