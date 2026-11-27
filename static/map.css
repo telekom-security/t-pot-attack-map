@@ -62,3 +62,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hive-ripple .hive-ring { animation: none; }
 }
+
+/* AttackMapCore popups: the UI node brings its own card */
+.am-popup .maplibregl-popup-content { background: transparent; padding: 0; box-shadow: none; }
+.am-popup .maplibregl-popup-tip { display: none; }

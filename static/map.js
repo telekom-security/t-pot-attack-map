@@ -34,12 +34,23 @@ let maplibregl = null;          // filled by the awaited dynamic import
 let renderer = null;            // AttackRenderer (WP5)
 let families = null;            // static/families.mjs — the only source of map colours
 let choro = null;               // static/choropleth.mjs — country shading and heat ramp
+let liveFilter = null;          // static/live-filter.mjs — filter validation and matching
 let header = null;              // PMTiles header — the zoom authority (§7.4)
 let pmtilesUrl = null;
 let themeRevision = 0;          // §7.6 async-reordering guard
 let pendingTheme = null;        // D44: theme requested while not READY
 let themeTheMapWasBuiltWith = null;
 let lastMapErrorLog = 0;
+
+// window.AttackMapCore state: settable in every lifecycle state, applied
+// while (or as soon as) the map is READY
+let pendingFilter = null;       // setFilter() input that arrived before live-filter.mjs
+let filter = null;              // normalized Filter | null (null = everything)
+let paused = false;             // no new arcs or ripples
+let reducedMotionOverride = false;
+let selectedSourceIp = null;    // remembered until a dot holds it
+let selectedSourceKey = null;   // the attackers-source key the glass ring sits on
+let currentPopup = null;        // the one AttackMapCore popup
 
 const warnedOnce = {};
 function warnOnce(tag, message) {
@@ -193,7 +204,16 @@ function getProtocolColor(protocol) {
 // Attacker circles — native MapLibre source/layer (D14, D19)
 // ---------------------------------------------------------------------------
 function attackersFeatureCollection() {
-    return { type: 'FeatureCollection', features: Object.values(circlesObject) };
+    const features = Object.values(circlesObject);
+    return { type: 'FeatureCollection', features: filter ? features.filter((f) => dotShown(f.properties.key)) : features };
+}
+
+// A dot shows while one of its last 50 attack records matches the filter.
+function dotShown(key) {
+    if (!circlesObject[key]) return false;
+    if (!filter || !liveFilter) return true;
+    const data = circleAttackData[key];
+    return !!data && data.attacks.some((a) => liveFilter.matches(a, filter));
 }
 
 function attackersSourceSpec() {
@@ -220,6 +240,65 @@ function attackersLayerSpec() {
 function syncAttackersSource() {
     const src = map && map.getSource('attackers');
     if (src) src.setData(attackersFeatureCollection());
+}
+
+// The glass ring on the selected source dot, above the dots.
+const selectedSourceFilter = () => ['==', ['get', 'key'], selectedSourceKey ?? ''];
+
+function selectedSourceLayerSpec() {
+    return {
+        id: 'selected-source',
+        type: 'circle',
+        source: 'attackers',
+        filter: selectedSourceFilter(),
+        paint: {
+            'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, 7, 7, 11],
+            'circle-color': 'rgba(0,0,0,0)',
+            'circle-stroke-color': '#ECEFF9',
+            'circle-stroke-width': 2
+        }
+    };
+}
+
+function applySelectedSource() {
+    if (map && map.getLayer('selected-source')) map.setFilter('selected-source', selectedSourceFilter());
+}
+
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+// -> { lng, lat, key } of the newest dot holding ip, or null
+function sourceAt(ip) {
+    if (mapLifecycle !== 'READY' || typeof ip !== 'string') return null;
+    let best = null, bestSeen = -Infinity;
+    for (const key of Object.keys(circlesObject)) {
+        const data = circleAttackData[key];
+        if (data && hasOwn(data.ips, ip) && data.ips[ip].lastSeen > bestSeen) {
+            best = key;
+            bestSeen = data.ips[ip].lastSeen;
+        }
+    }
+    if (best === null) return null;
+    const [lng, lat] = circlesObject[best].geometry.coordinates;
+    return { lng: lng, lat: lat, key: best };
+}
+
+function newestIpAt(key) {
+    const data = circleAttackData[key];
+    if (!data) return null;
+    let best = null, bestSeen = -Infinity;
+    for (const ip of Object.keys(data.ips)) {
+        if (data.ips[ip].lastSeen > bestSeen) { best = ip; bestSeen = data.ips[ip].lastSeen; }
+    }
+    return best;
+}
+
+const IP_LIKE = /^[0-9A-Fa-f:.]{2,45}$/;
+
+function selectSource(ip) {
+    selectedSourceIp = (typeof ip === 'string' && IP_LIKE.test(ip)) ? ip : null;
+    const at = selectedSourceIp === null ? null : sourceAt(selectedSourceIp);
+    selectedSourceKey = at ? at.key : null;
+    applySelectedSource();
 }
 
 // `color` is familyColor(family) of the newest attack at this location.
@@ -654,12 +733,15 @@ function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLat
     // Popup content is (re)built on click, replacing the old refresh-on-click logic
     element.addEventListener('click', function () {
         popup.setDOMContent(createHoneypotPopup(markerAttackData[key]));
+        emit('sensor-click', { name: hiveName(tpot_hostname), lngLat: { lng: dstLatLng.lng, lat: dstLatLng.lat } });
     });
 
     markersObject[key] = marker;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const hiveName = (name) => (typeof name === 'string' && name.trim() !== '') ? name : 'T-Pot';
 
 // Pointy-top hexagon of radius r around the origin, as an SVG points list.
 function hexPoints(r) {
@@ -673,7 +755,7 @@ function hexPoints(r) {
 
 // The sensor name comes from the event stream: textContent and attributes only.
 function createHiveElement(name) {
-    const label = (typeof name === 'string' && name.trim() !== '') ? name : 'T-Pot';
+    const label = hiveName(name);
     const hive = document.createElement('div');
     hive.className = 'hive';
     hive.setAttribute('role', 'img');
@@ -707,7 +789,7 @@ const lastHiveRipple = new Map(); // hive key -> time of its last ripple
 
 // Restart the hive's CSS ripple, at most once per HIVE_RIPPLE_MS per hive.
 function rippleHive(key) {
-    if (renderer && renderer.reducedMotion) return;
+    if (paused || reducedMotionOn()) return;
     const marker = markersObject[key];
     if (!marker) return;
     const now = Date.now();
@@ -1370,13 +1452,20 @@ function renderMapTraffic(msg) {
     const family = families.familyOf(msg);
     addCircle(msg.country, msg.iso_code, msg.src_ip, msg.ip_rep, families.familyColor(family), srcLatLng, msg.protocol, family);
     addMarker(msg.dst_country_name, msg.dst_iso_code, msg.dst_ip, msg.tpot_hostname, dstLatLng);
-    recordHeatHit(srcLatLng.lat, srcLatLng.lng);   // density heatmap accumulator
+    recordHeatHit(srcLatLng.lat, srcLatLng.lng);   // density heatmap accumulator, unfiltered like the hives
 
     // Transient animation — the tab-wake suppression of 3.0.1 is preserved
-    if (renderer && !document.hidden && !isWakingUp) {
+    const passes = !filter || liveFilter.matches(msg, filter);
+    if (renderer && !paused && passes && !document.hidden && !isWakingUp) {
         renderer.spawn(toAttackEvent(msg));
         rippleHive(dstKey);
     }
+
+    if (selectedSourceIp !== null && msg.src_ip === selectedSourceIp && selectedSourceKey !== srcKey) {
+        selectedSourceKey = srcKey;   // the ring follows the newest dot holding the IP
+        applySelectedSource();
+    }
+    const shownBefore = dotShown(srcKey);
 
     // Attack bookkeeping (as 3.0.1, without the pointless Promise.all)
     const attackData = {
@@ -1415,6 +1504,9 @@ function renderMapTraffic(msg) {
     if (circleAttackData[srcKey].attacks.length > 50) {
         circleAttackData[srcKey].attacks = circleAttackData[srcKey].attacks.slice(-50);
     }
+    // under a filter, the new record (or the one that just fell out of the
+    // last 50) can show or hide this dot
+    if (dotShown(srcKey) !== shownBefore) syncAttackersSource();
 }
 
 const messageHandlers = {
@@ -1424,19 +1516,7 @@ const messageHandlers = {
 
     // Dashboard state ALWAYS updates, in every lifecycle state (D29/D34)
     updateDashboardState(msg);
-
-    if (mapLifecycle === 'READY') {
-      renderMapTraffic(msg);
-      return;
-    }
-    if (mapLifecycle === 'INITIALIZING') {
-      if (startupTrafficQueue.length >= MAX_STARTUP_TRAFFIC) {
-        startupTrafficQueue.shift();           // keep-newest: drop the OLDEST
-        warnOnce('startup-queue', '[MAP-STARTUP] queue full, dropping oldest');
-      }
-      startupTrafficQueue.push(msg);
-    }
-    // FAILED: no map work; the dashboard path above already ran
+    AttackMapCore.traffic(msg);
   },
   Stats: (msg) => {
     handleStats(msg);
@@ -1447,6 +1527,160 @@ const messageHandlers = {
     if (msg && msg.range === '24h') setCountryCounts(msg.countries);
   },
 };
+
+// ---------------------------------------------------------------------------
+// window.AttackMapCore — the map's API for the UI (Plan C). Defined before
+// the map exists: setters store their state in every lifecycle state and the
+// map picks it up at READY; queries answer null until READY and in FAILED.
+// ---------------------------------------------------------------------------
+const LAYER_MODES = { mixed: 'mixed', countries: 'choropleth', heatmap: 'heatmap', lines: 'off' };
+
+const coreListeners = new Map();   // event type -> listeners, in registration order
+const coreFired = new Map();       // 'ready' | 'failed' -> payload, once it fired
+
+function callListener(type, fn, payload) {
+    try { fn(payload); } catch (err) { console.error('[AttackMapCore]', type, err); }
+}
+
+function emit(type, payload) {
+    if (type === 'ready' || type === 'failed') coreFired.set(type, payload);
+    for (const fn of [...(coreListeners.get(type) || [])]) callListener(type, fn, payload);
+}
+
+const reducedMotionQuery = (typeof window.matchMedia === 'function')
+    ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+function reducedMotionOn() {
+    return reducedMotionOverride || !!(reducedMotionQuery && reducedMotionQuery.matches);
+}
+
+function applyReducedMotion() {
+    const on = reducedMotionOn();
+    if (renderer) renderer.setReducedMotion(on);
+    const container = document.getElementById('map');
+    if (container) container.classList.toggle('reduce-motion', on);
+}
+
+if (reducedMotionQuery) {
+    if (reducedMotionQuery.addEventListener) reducedMotionQuery.addEventListener('change', applyReducedMotion);
+    else if (reducedMotionQuery.addListener) reducedMotionQuery.addListener(applyReducedMotion);
+}
+
+function closePopup() {
+    const popup = currentPopup;
+    currentPopup = null;
+    if (popup) {
+        try { popup.remove(); } catch (e) { /* map already gone */ }
+    }
+}
+
+function openPopup(lngLat, node, options) {
+    if (mapLifecycle !== 'READY' || !map || !(node instanceof Node)) return null;
+    const offset = (options && options.offset !== undefined) ? options.offset : 14;
+    closePopup();
+    let popup;
+    try {
+        popup = new maplibregl.Popup({ className: 'am-popup', maxWidth: '360px', closeButton: false, offset: offset });
+        installPopupClamp(popup);
+        popup.setLngLat(lngLat).setDOMContent(node).addTo(map);
+    } catch (e) {
+        console.warn('[AttackMapCore] openPopup:', e);
+        return null;
+    }
+    currentPopup = popup;
+    popup.on('close', () => { if (currentPopup === popup) currentPopup = null; });
+    return popup;
+}
+
+// One handler for both click targets: a source dot wins over its country.
+function onMapClick(e) {
+    const target = e.originalEvent && e.originalEvent.target;
+    if (target && typeof target.closest === 'function' && target.closest('.maplibregl-marker, .maplibregl-popup')) return;
+    const dots = map.getLayer('attackers-layer') ? map.queryRenderedFeatures(e.point, { layers: ['attackers-layer'] }) : [];
+    for (const dot of dots) {
+        const key = dot.properties.key;
+        const ip = circlesObject[key] ? newestIpAt(key) : null;
+        if (ip === null) continue;
+        const [lng, lat] = circlesObject[key].geometry.coordinates;
+        emit('source-click', { ip: ip, key: key, lngLat: { lng: lng, lat: lat } });
+        return;
+    }
+    const countries = map.getLayer('country-hit') ? map.queryRenderedFeatures(e.point, { layers: ['country-hit'] }) : [];
+    const props = countries.length ? countries[0].properties : null;
+    if (props && typeof props.ISO_A2_EH === 'string' && /^[A-Z]{2}$/.test(props.ISO_A2_EH)) {
+        emit('country-click', { iso: props.ISO_A2_EH, name: typeof props.NAME === 'string' ? props.NAME : props.ISO_A2_EH });
+    }
+}
+
+const AttackMapCore = Object.freeze({
+    // the map half of the Traffic handler: READY renders, INITIALIZING
+    // queues (keep-newest), FAILED drops
+    traffic(msg) {
+        if (mapLifecycle === 'READY') {
+            renderMapTraffic(msg);
+            return;
+        }
+        if (mapLifecycle === 'INITIALIZING') {
+            if (startupTrafficQueue.length >= MAX_STARTUP_TRAFFIC) {
+                startupTrafficQueue.shift();           // keep-newest: drop the OLDEST
+                warnOnce('startup-queue', '[MAP-STARTUP] queue full, dropping oldest');
+            }
+            startupTrafficQueue.push(msg);
+        }
+    },
+    setCountryCounts(countries) { setCountryCounts(countries); },
+    // public names -> shading modes; anything else is ignored
+    setLayers(mode) {
+        if (typeof mode === 'string' && hasOwn(LAYER_MODES, mode)) window.__choropleth.setMode(LAYER_MODES[mode]);
+    },
+    setFilter(raw) {
+        if (liveFilter) filter = liveFilter.normalizeFilter(raw);
+        else pendingFilter = raw;   // normalized as soon as the module loads
+        if (mapLifecycle === 'READY') syncAttackersSource();
+    },
+    selectCountry(iso) { selectCountry(iso); },
+    selectSource(ip) { selectSource(ip); },
+    sourceAt(ip) { return sourceAt(ip); },
+    setPaused(on) { paused = Boolean(on); },
+    setReducedMotion(on) {
+        reducedMotionOverride = Boolean(on);
+        applyReducedMotion();
+    },
+    openPopup(lngLat, node, options) { return openPopup(lngLat, node, options); },
+    closePopup() { closePopup(); },
+    clear() { window.clearMapVisuals(); },
+    on(type, fn) {
+        if (typeof fn !== 'function') return;
+        if (coreFired.has(type)) {   // a late ready/failed listener still hears it, once
+            const payload = coreFired.get(type);
+            queueMicrotask(() => callListener(type, fn, payload));
+            return;
+        }
+        if (!coreListeners.has(type)) coreListeners.set(type, []);
+        coreListeners.get(type).push(fn);
+    },
+    off(type, fn) {
+        const list = coreListeners.get(type);
+        const i = list ? list.indexOf(fn) : -1;
+        if (i >= 0) list.splice(i, 1);
+    },
+    state() {   // test hook
+        const layers = Object.keys(LAYER_MODES).find((k) => LAYER_MODES[k] === shadingMode) || 'mixed';
+        return {
+            lifecycle: mapLifecycle,
+            layers: layers,
+            filter: filter,
+            country: selectedIso,
+            source: selectedSourceIp,
+            paused: paused,
+            reducedMotion: reducedMotionOn(),
+            globe: false,
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        };
+    },
+});
+window.AttackMapCore = AttackMapCore;
+applyReducedMotion();   // the container class already follows the OS setting
 
 // ---------------------------------------------------------------------------
 // Cache-restore contract (§7.2, dormant): the real implementation, installed
@@ -1661,7 +1895,9 @@ function reAddCustomLayers() {
     if (window.__choropleth) window.__choropleth.readd();   // WP7: countries source + fill layer
     if (!map.getSource('attackers')) map.addSource('attackers', attackersSourceSpec());
     if (!map.getLayer('attackers-layer')) map.addLayer(attackersLayerSpec());
+    if (!map.getLayer('selected-source')) map.addLayer(selectedSourceLayerSpec());   // last: above the dots
     if (map.getSource('attackers')) map.getSource('attackers').setData(attackersFeatureCollection());
+    applySelectedSource();
     if (window.__choropleth) window.__choropleth.reapplyFeatureState();  // ALWAYS — never inside a "source was missing" branch
 }
 
@@ -1669,6 +1905,7 @@ function reAddCustomLayers() {
 // Failure handling (§13.4-§13.6, D37, D38)
 // ---------------------------------------------------------------------------
 function showMapFailure(title, hint) {
+    const firstFailure = mapLifecycle !== 'FAILED';
     console.error(`[MAP-FAILURE] ${title}${hint ? ' — ' + hint : ''}`);
     const panel = document.getElementById('map-failure-panel');
     if (panel) {
@@ -1687,6 +1924,8 @@ function showMapFailure(title, hint) {
     startupTrafficQueue.length = 0;   // one log line; dashboard and WebSocket continue
     pendingRestored.length = 0;       // §7.2
     console.log('[MAP-FAILURE] Map disabled; data channel and dashboard continue.');
+    // a GPU error can reach here twice (map 'error' and the load promise)
+    if (firstFailure) emit('failed', { title: title, detail: hint || '' });
 }
 
 function handleMapError(e) {
@@ -1720,17 +1959,20 @@ async function initMap() {
         // D2: awaiting the dynamic imports IS the synchronisation — no load-order
         // globals, no polling. Relative specifiers resolve against map.js's own
         // URL, so this works at both / and /map/ (proven in WP4).
-        [boot, rendererModule, families, choro] = await Promise.all([
+        [boot, rendererModule, families, choro, liveFilter] = await Promise.all([
             import('./map-boot.mjs'),
             import('./attack-renderer.mjs'),
             import('./families.mjs'),
-            import('./choropleth.mjs')
+            import('./choropleth.mjs'),
+            import('./live-filter.mjs')
         ]);
     } catch (e) {
         showMapFailure('Map engine failed to load', String(e));
         return;
     }
     maplibregl = boot.maplibregl;
+    filter = liveFilter.normalizeFilter(pendingFilter);   // a filter set while the modules loaded
+    pendingFilter = null;
 
     if (!hasWebGL2()) {
         showMapFailure('WebGL2 required',
@@ -1842,8 +2084,9 @@ async function initMap() {
     // Custom sources/layers now and after every future style (re)load (§7.6)
     reAddCustomLayers();
     map.on('style.load', reAddCustomLayers);
+    map.on('click', onMapClick);   // AttackMapCore source-click / country-click
 
-    // Attacker popups: built on click (replaces the refresh-on-click logic)
+    // Attacker popups (old UI, until Plan C): built on click
     map.on('click', 'attackers-layer', (e) => {
         const feature = e.features && e.features[0];
         if (!feature) return;
@@ -1862,6 +2105,7 @@ async function initMap() {
     // Transient animation renderer (WP5)
     renderer = new rendererModule.AttackRenderer();
     renderer.attach(map);
+    applyReducedMotion();
     window.__attackRenderer = renderer;   // test/diagnostic hook (like __choropleth)
 
     // Full Clear-Cache implementation (D38): queues in every state (the stub
@@ -1879,7 +2123,9 @@ async function initMap() {
         }
         for (const k of Object.keys(markerAttackData)) delete markerAttackData[k];
         lastHiveRipple.clear();
+        selectedSourceKey = null;   // the IP stays remembered for its next dot
         syncAttackersSource();
+        applySelectedSource();
         if (window.__choropleth) window.__choropleth.clear();
     };
 
@@ -1899,12 +2145,15 @@ async function initMap() {
     for (const e of pendingRestored) realProcessRestoredAttack(e);
     pendingRestored.length = 0;
 
+    selectSource(selectedSourceIp);   // a source selected before READY gets its ring now
+
     // D44: apply a theme requested during INITIALIZING
     const startTheme = pendingTheme ?? (document.documentElement.getAttribute('data-theme') || 'dark');
     pendingTheme = null;
     if (startTheme !== themeTheMapWasBuiltWith) updateMapTheme(startTheme);
 
     console.log(`[MAP] READY — MapLibre ${maplibregl.getVersion ? maplibregl.getVersion() : ''}, basemap z${header.minZoom}-${header.maxZoom}`);
+    emit('ready');   // after both queues drained
 }
 
 // ---------------------------------------------------------------------------

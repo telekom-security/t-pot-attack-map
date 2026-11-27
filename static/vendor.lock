@@ -1068,6 +1068,7 @@ static/licenses/noto-OFL-1.1.txt	sha384-wymZC7wopvna5OncYBmtaHQUX5E8t+fQZGzbYNUu
 static/licenses/pmtiles-BSD-3-Clause.txt	sha384-RFnPkbKvGmFvmD0ZeHlat3oWwnF4Ha8FkHvetb4gsTm80zwFnP96iUNTyTfPQ2Yx	vendored	npm:pmtiles	4.5.0
 static/licenses/protomaps-basemaps-BSD-3-Clause.txt	sha384-ZuGrJCUkc1XtwyFVYXyDjId+QAjZw9yqjP9PBUDuBQ8TM2xpQoUraUF/IqSQ/5kI	vendored	npm:@protomaps/basemaps	5.7.2
 static/licenses/tangram-icons-MIT.txt	sha384-qP02QaMIdkKOZ7dPBq2N00kk1euPBV5aclL+kNg2dk6IBesHVhWIGG4GEYWh+sKV	vendored	tangrams/icons@92510779	-
+static/live-filter.mjs	sha384-D7ayT1eSdbBZN7jIqNw8n1VpLzbrbbFcGdzcrkNvY2DicAa1zQloO+Jwyu5/CIrr	local	repository source	-
 static/map-boot.mjs	sha384-AScU/9GLzBrZAxf3GCgTgXcM3YcyYRS2LbrYqYuMm28tOeqq14p6aDu/W4DkP4ot	local	repository source	-
 static/maplibre-gl-shared.mjs	sha384-BOGwfR1zlfKJlXWbHSaENskAbBb0zGUa0i76kRTASFlqCIQEvPJMgE6ghvw6Gdp5	vendored	npm:maplibre-gl/dist/maplibre-gl-shared.mjs	6.6.0
 static/maplibre-gl-worker.mjs	sha384-RJ0GRrHq9wcRqfdIfCduLTuHbK43iYETqiQv+XR8OL1CjLqCyFRpso/oFGCynFLA	vendored	npm:maplibre-gl/dist/maplibre-gl-worker.mjs	6.6.0

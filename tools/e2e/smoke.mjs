@@ -23,6 +23,10 @@ const check = (name, ok, detail = '') => {
   console.log(`  ${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
   if (!ok) failures++;
 };
+// an evaluate that throws counts as a failed check, not a crashed run
+const safe = (promise) => promise.catch((e) => { console.log(`    (threw: ${e.message.split('\n')[0]})`); return false; });
+const CORE_API = ['traffic', 'setCountryCounts', 'setLayers', 'setFilter', 'selectCountry', 'selectSource', 'sourceAt',
+  'setPaused', 'setReducedMotion', 'openPopup', 'closePopup', 'clear', 'on', 'off', 'state'];
 
 // 1. artefact required — never written by this test (§17.1)
 const artefact = join(ROOT, 'static', 'dist', 'world.pmtiles');
@@ -119,6 +123,50 @@ check('6. dots use family colours only', dotColours.length === 0, dotColours.sli
 check('6. a hive ripples on arrival',
   await page.waitForSelector('.hive.hive-ripple', { timeout: 10000 }).then(() => true, () => false));
 
+// 6b. the AttackMapCore facade
+check('6b. AttackMapCore exposes the API',
+  await page.evaluate((api) => api.every((m) => typeof window.AttackMapCore?.[m] === 'function'), CORE_API));
+check('6b. ready fires for late listeners', await safe(page.evaluate(() => Promise.race([
+  new Promise((r) => window.AttackMapCore.on('ready', () => r(true))),
+  new Promise((r) => setTimeout(() => r(false), 2000)),
+]))));
+const filtered = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore;
+  core.setFilter({ families: ['web'] });
+  await new Promise((r) => setTimeout(r, 3000));
+  const arcs = window.__attackRenderer.queue.map((q) => q.event.family);
+  const features = (await window.map.getSource('attackers').getData()).features;
+  const dots = features.every((f) =>
+    (window.circleAttackData[f.properties.key]?.attacks ?? []).some((a) => a.family === 'web'));
+  core.setFilter(null);
+  return { arcs: arcs.every((f) => f === 'web'), dots, nArcs: arcs.length, nDots: features.length };
+}));
+check('6b. filter limits arcs and dots', !!filtered && filtered.arcs && filtered.dots && filtered.nDots > 0,
+  JSON.stringify(filtered));
+const clicked = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore;
+  core.clear();
+  core.setFilter({ families: [] });   // no new dot either, while the source settles
+  await new Promise((r) => setTimeout(r, 1000));
+  const got = await new Promise((resolve) => {
+    const fn = (payload) => { core.off('country-click', fn); resolve(payload); };
+    core.on('country-click', fn);
+    window.map.fire('click', { point: window.map.project([10.4, 51.1]), lngLat: { lng: 10.4, lat: 51.1 } });
+    setTimeout(() => resolve(null), 2000);
+  });
+  core.setFilter(null);
+  return got;
+}));
+check('6b. a click on a country reports it',
+  JSON.stringify(clicked) === JSON.stringify({ iso: 'DE', name: 'Germany' }), JSON.stringify(clicked));
+check('6b. an unseen source IP is remembered', await safe(page.evaluate(() => {
+  const core = window.AttackMapCore;
+  core.selectSource('198.51.100.250');
+  const ok = core.state().source === '198.51.100.250';
+  core.selectSource(null);
+  return ok && core.state().source === null;
+})));
+
 // 7. the choropleth follows the demo's 24 h Pulse; layer order; country selection
 await page.waitForFunction(() => Object.keys(window.__choropleth.intensities()).length > 0, { timeout: 30000 });
 check('7. choropleth follows the Pulse',
@@ -182,6 +230,22 @@ await page.close();
   check('10. window.map === null after failure (D37)', await p2.evaluate(() => window.map === null));
   await p2.waitForFunction(() => (window.attackMapDashboard?.attackHistory ?? []).length > 0, { timeout: 30000 });
   check('10. dashboard still receives data after map failure (§13.6)', true);
+  check('10. AttackMapCore setters throw nothing in FAILED', await safe(p2.evaluate(() => {
+    const c = window.AttackMapCore;
+    c.setFilter({ families: ['shell'] }); c.setLayers('countries'); c.selectCountry('DE');
+    c.selectSource('1.2.3.4'); c.setPaused(true); c.setReducedMotion(true); c.setCountryCounts([]);
+    c.closePopup(); c.clear(); c.traffic({});
+    return true;
+  })));
+  check('10. openPopup and sourceAt return null in FAILED', await safe(p2.evaluate(() =>
+    window.AttackMapCore.openPopup({ lng: 0, lat: 0 }, document.createElement('div')) === null &&
+    window.AttackMapCore.sourceAt('1.2.3.4') === null)));
+  const lateFailed = await safe(p2.evaluate(() => new Promise((resolve) => {
+    let calls = 0;
+    window.AttackMapCore.on('failed', () => { calls++; });
+    setTimeout(() => resolve(calls), 300);
+  })));
+  check('10. a late failed listener fires once', lateFailed === 1, `calls: ${lateFailed}`);
   check('10. no unhandled exceptions in failure mode', errors2.length === 0, errors2.slice(0, 3).join(' | '));
   await noGl.close();
 }
@@ -197,7 +261,12 @@ await page.close();
   await p3.waitForFunction(() => window.webSocketConnected, { timeout: 20000 });
   await p3.waitForTimeout(1500);                      // events queue during INITIALIZING
   await p3.evaluate(() => window.clearMapVisuals());  // pre-READY stub (D38)
+  await safe(p3.evaluate(() => window.AttackMapCore.setFilter({ families: ['shell'] })));
   await p3.waitForFunction(() => window.map && window.map.loaded && window.map.loaded(), { timeout: 30000 });
+  const earlyFilter = await safe(p3.evaluate(() => new Promise((resolve) =>
+    window.AttackMapCore.on('ready', () => resolve(window.AttackMapCore.state().filter)))));
+  check('11. a filter set before READY applies at READY',
+    JSON.stringify(earlyFilter?.families) === JSON.stringify(['shell']), JSON.stringify(earlyFilter));
   const leaked = await p3.evaluate(() => Object.keys(window.markersObject).length + Object.keys(window.circlesObject).length);
   // events arriving AFTER the clear may render; the pre-clear queue must not.
   // With rate 5/s and ~0s between clear and READY, a strict zero right at READY:
