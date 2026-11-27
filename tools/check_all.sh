@@ -71,8 +71,14 @@ step "Vendor manifest (update_hashes.py --check-vendor)"
 step "Shell syntax (sh -n tools/*.sh)"
 for f in tools/*.sh; do sh -n "$f" || fail "syntax: $f"; done
 
-step "Geometry / renderer unit tests (node --test)"
-node --test tests/js/attack-geometry.test.mjs tests/js/attack-renderer.test.mjs tests/js/families.test.mjs tests/js/styles.test.mjs tests/js/choropleth.test.mjs tests/js/live-filter.test.mjs || fail "node --test"
+step "Unit tests: map modules and UI models (node --test)"
+node --test tests/js/*.test.mjs tests/js/ui/*.test.mjs || fail "node --test"
+
+step "No HTML sinks in the UI (app.mjs, static/ui/)"
+# wire strings reach the DOM as text only; dynamic styles go through CSSOM custom properties
+HITS=$(grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\(['\"]style|style\.cssText" \
+  static/app.mjs static/ui/ 2>/dev/null)
+if [ -n "$HITS" ]; then echo "$HITS"; fail "HTML sink in the UI"; else echo "OK"; fi
 
 step "ISO coverage (vendor_countries.mjs --verify, offline)"
 node tools/vendor_countries.mjs --verify || fail "countries verify"

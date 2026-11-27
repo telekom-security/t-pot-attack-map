@@ -346,9 +346,10 @@ for name in ("countries.geojson", "countries.geojson.gz"):
             f"Natural Earth {E['NATURAL_EARTH_TAG']} 50m admin-0 map units")
 
 # --- local modules ---
-for name in ("map-boot.mjs", "attack-geometry.mjs", "attack-renderer.mjs", "families.mjs", "choropleth.mjs", "live-filter.mjs"):
+for name in ("map-boot.mjs", "attack-geometry.mjs", "attack-renderer.mjs", "families.mjs", "choropleth.mjs", "live-filter.mjs", "app.mjs"):
     p = static / name
     if p.exists(): add(p, "local", "repository source", "-")
+add_glob(static, "ui/*.mjs", "local", "repository source", "-")
 
 # --- T-Pot landing assets (tpotce dev-24.04.2) ---
 landing = f"telekom-security/tpotce@{E['TPOTCE_COMMIT'][:8]} (landing assets)"
