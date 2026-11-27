@@ -196,6 +196,28 @@ const dotColour = await safe(page.evaluate(async () => {
 }));
 check('6b. under a filter a dot shows its newest matching family', !!dotColour && dotColour.filtered && dotColour.unfiltered,
   JSON.stringify(dotColour));
+// a wall display runs for weeks: one busy location must not grow its records without limit
+const bounded = await safe(page.evaluate(() => {
+  const core = window.AttackMapCore;
+  const at = { src_lat: -61.5, src_long: -151.5, dst_lat: -62.5, dst_long: -152.5, protocol: 'SSH', dst_port: 22, iso_code: 'XX' };
+  for (let i = 0; i < 300; i++) core.traffic({ ...at, src_ip: `198.51.${100 + (i >> 8)}.${i & 255}` });
+  for (let i = 0; i < 300; i++) core.traffic({ ...at, src_ip: '198.51.100.7' });
+  const sizes = [];
+  const walk = (v, depth) => {
+    if (depth > 3 || v === null || typeof v !== 'object') return;
+    if (Array.isArray(v)) sizes.push(v.length);
+    else if (v instanceof Set || v instanceof Map) sizes.push(v.size);
+    else Object.values(v).forEach((x) => walk(x, depth + 1));
+  };
+  const dot = window.circleAttackData['-61.5,-151.5'];
+  walk(dot, 0);
+  walk(window.markerAttackData['-62.5,-152.5'], 0);
+  return { ips: Object.keys(dot.ips).length, largest: Math.max(...sizes),
+    newest: core.sourceAt('198.51.100.7')?.key ?? null, oldest: core.sourceAt('198.51.100.0') };
+}));
+check('6b. the records of a busy dot and hive stay bounded',
+  !!bounded && bounded.ips <= 50 && bounded.largest <= 50 && bounded.newest === '-61.5,-151.5' && bounded.oldest === null,
+  JSON.stringify(bounded));
 const clicked = await safe(page.evaluate(async () => {
   const core = window.AttackMapCore;
   core.clear();

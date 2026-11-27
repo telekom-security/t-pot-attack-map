@@ -67,13 +67,15 @@ function installSafeGlobals() {
 installSafeGlobals();
 
 // ---------------------------------------------------------------------------
-// Registries — global names/shapes preserved from 3.0.1 (WP6 requirement):
-// keys stay the byte-identical "lat,lng" strings.
+// Registries — global names preserved from 3.0.1 (WP6 requirement): keys stay
+// the byte-identical "lat,lng" strings. Records hold only what the map reads,
+// and stay bounded on a busy location (a wall display runs for weeks).
 // ---------------------------------------------------------------------------
 var circlesObject = {};        // key -> GeoJSON feature in the 'attackers' source
 var circleAttackData = {};     // key -> aggregated attacker data
 var markersObject = {};        // key -> maplibregl.Marker
 var markerAttackData = {};     // key -> aggregated honeypot data
+const MAX_IPS_PER_DOT = 50;    // the most recently seen IPs a dot remembers for sourceAt
 
 // ---------------------------------------------------------------------------
 // Attacker circles — native MapLibre source/layer (D14, D19)
@@ -154,6 +156,21 @@ function applySelectedSource() {
 
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
+// Records ip at a dot; a new IP at a full dot drops the least recently seen one.
+function rememberIp(data, ip, ipRep) {
+    if (hasOwn(data.ips, ip)) {
+        if (ipRep) data.ips[ip].ip_rep = ipRep;
+        return;
+    }
+    const ips = Object.keys(data.ips);
+    if (ips.length >= MAX_IPS_PER_DOT) {
+        let oldest = ips[0];
+        for (const k of ips) if (data.ips[k].lastSeen < data.ips[oldest].lastSeen) oldest = k;
+        delete data.ips[oldest];
+    }
+    data.ips[ip] = { src_ip: ip, ip_rep: ipRep, firstSeen: new Date(), lastSeen: new Date() };
+}
+
 // -> { lng, lat, key } of the newest dot holding ip, or null
 function sourceAt(ip) {
     if (mapLifecycle !== 'READY' || typeof ip !== 'string') return null;
@@ -223,9 +240,7 @@ function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol
             }
             syncAttackersSource();
         }
-        if (circleAttackData[key] && circleAttackData[key].ips[src_ip] && ip_rep) {
-            circleAttackData[key].ips[src_ip].ip_rep = ip_rep;
-        }
+        if (circleAttackData[key]) rememberIp(circleAttackData[key], src_ip, ip_rep);
         return;
     }
 
@@ -247,17 +262,7 @@ function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol
         circleAttackData[key].lastColor = color;
         circleAttackData[key].lastSeen = new Date();
     }
-    if (!circleAttackData[key].ips[src_ip]) {
-        circleAttackData[key].ips[src_ip] = {
-            src_ip: src_ip,
-            ip_rep: ip_rep,
-            attacks: [],
-            firstSeen: new Date(),
-            lastSeen: new Date()
-        };
-    } else if (ip_rep) {
-        circleAttackData[key].ips[src_ip].ip_rep = ip_rep;
-    }
+    rememberIp(circleAttackData[key], src_ip, ip_rep);
 
     circlesObject[key] = {
         type: 'Feature',
@@ -602,8 +607,6 @@ function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLat
             hostname: tpot_hostname,
             attacks: [],
             totalAttacks: 0,
-            uniqueAttackers: new Set(),
-            protocolStats: {},
             firstSeen: new Date(),
             lastUpdate: new Date()
         };
@@ -936,16 +939,8 @@ function renderMapTraffic(msg) {
         circleAttackData[srcKey].lastSeen = new Date();
     }
 
-    // Initialize IP-specific data if this is a new IP at this location
-    if (!circleAttackData[srcKey].ips[msg.src_ip]) {
-        circleAttackData[srcKey].ips[msg.src_ip] = {
-            src_ip: msg.src_ip,
-            ip_rep: msg.ip_rep,
-            attacks: [],
-            firstSeen: new Date(),
-            lastSeen: new Date()
-        };
-    }
+    // Remember the IP at this location (bounded to the most recently seen)
+    rememberIp(circleAttackData[srcKey], msg.src_ip, msg.ip_rep);
 
     // Pre-create honeypot data structure if needed
     if (!markerAttackData[dstKey]) {
@@ -956,8 +951,6 @@ function renderMapTraffic(msg) {
             hostname: msg.tpot_hostname,
             attacks: [],
             totalAttacks: 0,
-            uniqueAttackers: new Set(),
-            protocolStats: {},
             firstSeen: new Date(),
             lastUpdate: new Date()
         };
@@ -996,7 +989,6 @@ function renderMapTraffic(msg) {
 
     circleAttackData[srcKey].attacks.push(attackData);
     circleAttackData[srcKey].lastSeen = new Date();
-    circleAttackData[srcKey].ips[msg.src_ip].attacks.push(attackData);
     circleAttackData[srcKey].ips[msg.src_ip].lastSeen = new Date();
 
     markerAttackData[dstKey].attacks.push({
@@ -1006,9 +998,6 @@ function renderMapTraffic(msg) {
         timestamp: new Date()
     });
     markerAttackData[dstKey].totalAttacks++;
-    markerAttackData[dstKey].uniqueAttackers.add(msg.src_ip);
-    markerAttackData[dstKey].protocolStats[msg.protocol] =
-        (markerAttackData[dstKey].protocolStats[msg.protocol] || 0) + 1;
     markerAttackData[dstKey].lastUpdate = new Date();
 
     // Keep only last 50 attacks per location for performance
