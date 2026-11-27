@@ -8,6 +8,7 @@ Adjusted code for asyncio, aiohttp and redis (asynchronous support) by t3chn0m4g
 import argparse
 import asyncio
 import json
+import math
 import re
 import time
 from urllib.parse import urlparse
@@ -16,6 +17,7 @@ import redis.asyncio as redis
 from aiohttp import web
 
 from demo_events import DEMO_BANNER, DemoEventGenerator, add_demo_arguments
+from pulse import RANGES, REPLAY_FACTOR, VIEWERS_KEY, VIEWERS_REFRESH_S, VIEWERS_TTL_S
 
 # Configuration defaults (override via CLI flags, HANDOFF-v2 D21)
 DEFAULT_REDIS_URL = 'redis://map_redis:6379'
@@ -101,7 +103,62 @@ async def broadcast(websockets, data):
         print(f"[-] Dropped unresponsive WebSocket client. Clients active: {len(websockets)}")
 
 
-async def redis_subscriber(websockets):
+def remember_pulse(cache, data, now):
+    """Keep the newest valid Pulse per range for replay to new clients."""
+    if '"Pulse"' not in data:
+        return
+    try:
+        msg = json.loads(data)
+    except ValueError:
+        return
+    if not isinstance(msg, dict) or msg.get("type") != "Pulse":
+        return
+    rng, every = msg.get("range"), msg.get("every")
+    if not isinstance(rng, str) or rng not in RANGES:
+        return
+    if not isinstance(every, (int, float)) or isinstance(every, bool) or not math.isfinite(every) or every <= 0:
+        return
+    cache[rng] = (now, data, every)
+
+
+def fresh_pulses(cache, now):
+    return [cache[key][1] for key in RANGES
+            if key in cache and now - cache[key][0] < REPLAY_FACTOR * cache[key][2]]
+
+
+class ViewerBeacon:
+    """Keeps VIEWERS_KEY alive while clients are connected, so DataServer runs Pulse rounds."""
+
+    def __init__(self, client, websockets, refresh=VIEWERS_REFRESH_S, ttl=VIEWERS_TTL_S):
+        self.client = client
+        self.websockets = websockets
+        self.refresh = refresh
+        self.ttl = ttl
+        self._wake = asyncio.Event()
+        self._failing = False
+
+    def notify(self):
+        self._wake.set()
+
+    async def run(self):
+        while True:
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=self.refresh)
+            except asyncio.TimeoutError:
+                pass
+            self._wake.clear()
+            if not self.websockets:
+                continue
+            try:
+                await self.client.set(VIEWERS_KEY, len(self.websockets), ex=self.ttl)
+                self._failing = False
+            except Exception as e:
+                if not self._failing:
+                    print(f"[ ] Viewer key: Redis unavailable ({type(e).__name__}), retrying")
+                    self._failing = True
+
+
+async def redis_subscriber(websockets, pulses):
     was_disconnected = False
     while True:
         try:
@@ -126,6 +183,7 @@ async def redis_subscriber(websockets):
                         # Only take the data and forward as JSON to the connected websocket clients
                         # Decode bytes directly instead of load/dump cycle
                         json_data = message['data'].decode('utf-8')
+                        remember_pulse(pulses, json_data, time.monotonic())
                         # Parallel send with slow-consumer isolation
                         await broadcast(websockets, json_data)
                     except:
@@ -186,6 +244,14 @@ async def my_websocket_handler(request):
     request.app['websockets'].append(ws)
     print(f"[*] New WebSocket connection opened. Clients active: {len(request.app['websockets'])}")
     try:
+        beacon = request.app.get('viewer_beacon')
+        if beacon is not None:
+            beacon.notify()
+        try:
+            for data in fresh_pulses(request.app['pulses'], time.monotonic()):
+                await asyncio.wait_for(ws.send_str(data), timeout=WS_SEND_TIMEOUT_S)
+        except Exception:
+            await ws.close()
         async for msg in ws:
             # The feed is one-way: incoming frames are drained, never echoed
             # (the old echo served no client and only reflected input).
@@ -202,18 +268,31 @@ async def my_index_handler(request):
 
 async def start_background_tasks(app):
     app['websockets'] = []
+    app['pulses'] = {}
+    app['background_tasks'] = []
     args = app['args']
     if args is not None and args.demo:
         app['event_source'] = asyncio.create_task(demo_publisher(app['websockets'], args))
     else:
-        app['event_source'] = asyncio.create_task(redis_subscriber(app['websockets']))
+        app['event_source'] = asyncio.create_task(redis_subscriber(app['websockets'], app['pulses']))
+        app['viewer_redis'] = redis.Redis.from_url(redis_url)
+        app['viewer_beacon'] = ViewerBeacon(app['viewer_redis'], app['websockets'])
+        app['background_tasks'].append(asyncio.create_task(app['viewer_beacon'].run()))
+    app['background_tasks'].insert(0, app['event_source'])
 
 async def cleanup_background_tasks(app):
-    app['event_source'].cancel()
-    try:
-        await app['event_source']
-    except asyncio.CancelledError:
-        pass
+    for task in app['background_tasks']:
+        task.cancel()
+    for task in app['background_tasks']:
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    if 'viewer_redis' in app:
+        try:
+            await app['viewer_redis'].aclose()
+        except Exception:
+            pass
 
 async def check_redis_connection():
     """Check Redis connection on startup and wait until available."""

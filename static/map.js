@@ -1349,6 +1349,8 @@ const messageHandlers = {
   Stats: (msg) => {
     handleStats(msg);
   },
+  // read by the redesigned UI; this UI ignores it
+  Pulse: () => {},
 };
 
 // ---------------------------------------------------------------------------
