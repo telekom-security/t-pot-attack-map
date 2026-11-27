@@ -307,6 +307,32 @@ const globeFit = await safe(page.evaluate(async () => {
 check('7c. the globe fills 90 % of the visible area', !!globeFit && Math.abs(globeFit.width - globeFit.target) < 0.05 * globeFit.target,
   JSON.stringify(globeFit));
 
+const spin = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore, map = window.map, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const turned = (a, b) => ((b - a + 540) % 360) - 180;
+  core.closePopup(); core.selectCountry(null); core.selectSource(null); core.setPaused(false);
+  window.__worldFit.forgetInput();
+  const a = map.getCenter().lng;
+  await wait(1500);
+  const b = map.getCenter().lng, spinning = core.state().spinning;
+  map.getCanvasContainer().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await wait(100);
+  const c = map.getCenter().lng;
+  await wait(800);
+  const d = map.getCenter().lng;
+  core.selectCountry('DE');
+  window.__worldFit.forgetInput();
+  await wait(500);
+  const e = map.getCenter().lng;
+  await wait(500);
+  const f = map.getCenter().lng;
+  core.selectCountry(null);
+  return { east: turned(a, b), spinning, afterInput: turned(c, d), stopped: core.state().spinning, selected: turned(e, f) };
+}));
+check('7d. an idle globe spins east and stops on input or a selection',
+  !!spin && spin.spinning === true && spin.east > 0.5 && spin.east < 4 &&
+  spin.afterInput === 0 && spin.stopped === false && spin.selected === 0, JSON.stringify(spin));
+
 // 8. full style reload; custom pieces and view state restored; choropleth has intensity
 const ringIp = await page.evaluate(() => {
   const data = Object.values(window.circleAttackData).find((d) => Object.keys(d.ips).length > 0);

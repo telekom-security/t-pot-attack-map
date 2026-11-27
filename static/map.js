@@ -700,6 +700,9 @@ const WORLD_FIT_LAT_S = -58;   // Cape Horn; Antarctica stays out
 let autoWorldView = true;      // resize re-fits only until the first user gesture or app move
 let cameraPadding = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });   // UI panels over the map, px
 let globeOn = false;
+let lastUserInputAt = -Infinity;   // performance.now() of the last gesture or app move; the spin waits for it
+let spinLastFrame = 0;
+let spinning = false;
 
 /** Camera fitting 360° into visW OR the lat band into visH — whichever is
  *  the stricter (smaller) zoom, so nothing is ever cropped. Pure; exposed
@@ -731,12 +734,14 @@ function applyWorldFit() {
     const p = cameraPadding;
     const fitW = Math.max(1, vis.w - p.left - p.right), fitH = Math.max(1, vis.h - p.top - p.bottom);
     const cam = (globeOn && geo) ? geo.globeFitCamera(fitW, fitH, cameraDistance()) : worldFitCamera(fitW, fitH);
+    // the globe keeps the longitude it has spun to; only zoom and latitude refit
+    const center = globeOn ? [map.getCenter().lng, cam.center[1]] : cam.center;
     // zoom-out stays free down to 1 (maintainer decision), but never above
     // the fit itself: on small windows the fit IS below 1 and must be allowed
     map.setMinZoom(Math.max(header ? header.minZoom : 0, Math.min(1, cam.zoom)));
     // the padding centres the fit in the uncovered part of the container;
     // easeTo(duration 0) is a jump that carries no originalEvent (never disarms)
-    map.easeTo({ center: cam.center, zoom: cam.zoom, padding: { ...cameraPadding }, duration: 0 });
+    map.easeTo({ center: center, zoom: cam.zoom, padding: { ...cameraPadding }, duration: 0 });
 }
 
 const cameraDuration = () => (reducedMotionOn() ? 0 : 900);
@@ -769,6 +774,7 @@ function focusCountry(iso) {
     const bounds = geo.countryBounds(countryGeometry.get(iso.toUpperCase()));
     if (!bounds) return false;
     autoWorldView = false;   // app moves carry no originalEvent
+    noteUserInput();
     syncCameraPadding();
     // the transform padding already keeps the panels free; 40 px of margin on top
     map.fitBounds(bounds, { padding: 40, maxZoom: 5, duration: cameraDuration() });
@@ -781,6 +787,7 @@ function flyTo(target) {
     if (!Number.isFinite(lng) || !Number.isFinite(lat) || lat < -90 || lat > 90) return;
     const zoom = Number.isFinite(target.zoom) ? target.zoom : 5;
     autoWorldView = false;
+    noteUserInput();
     syncCameraPadding();
     map.flyTo({
         center: [lng, lat],
@@ -808,6 +815,28 @@ function setGlobe(on) {
     if (mapLifecycle !== 'READY') return;   // READY applies it
     applyProjection();
     if (autoWorldView) applyWorldFit();
+}
+
+function noteUserInput() {
+    lastUserInputAt = performance.now();
+}
+
+// The idle spin: one requestAnimationFrame loop for the map's lifetime. A hidden
+// tab gets no frames, and spinLongitude caps the step after it comes back.
+function spinFrame(t) {
+    requestAnimationFrame(spinFrame);
+    const dt = spinLastFrame ? t - spinLastFrame : 0;
+    spinLastFrame = t;
+    spinning = mapLifecycle === 'READY' && !map.isMoving() && geo.globeSpinAllowed({
+        globe: globeOn,
+        reducedMotion: reducedMotionOn(),
+        paused: paused,
+        busy: Boolean(currentPopup) || selectedIso !== null || selectedSourceIp !== null,
+        idleMs: t - lastUserInputAt,
+    });
+    if (!spinning) return;
+    const c = map.getCenter();
+    map.jumpTo({ center: [geo.spinLongitude(c.lng, dt), c.lat] });
 }
 
 let worldFitRaf = 0;
@@ -1167,6 +1196,7 @@ const AttackMapCore = Object.freeze({
             paused: paused,
             reducedMotion: reducedMotionOn(),
             globe: globeOn,
+            spinning: spinning,
             padding: { ...cameraPadding },
         };
     },
@@ -1375,18 +1405,23 @@ async function initMap() {
     // world-fit: apply the UI padding the constructor cannot take, then keep re-fitting on resizes until the first USER gesture (only
     // user-initiated moves carry an originalEvent; app/test jumpTo does not)
     applyWorldFit();
-    map.on('movestart', (e) => { if (e.originalEvent) autoWorldView = false; });
+    map.on('movestart', (e) => {
+        if (!e.originalEvent) return;
+        autoWorldView = false;
+        noteUserInput();
+    });
     // gesture detection directly on the canvas container — any wheel, pointer
     // or double-click on the map ends the auto mode reliably
     for (const gesture of ['wheel', 'pointerdown', 'dblclick']) {
         map.getCanvasContainer().addEventListener(gesture,
-            () => { autoWorldView = false; }, { passive: true });
+            () => { autoWorldView = false; noteUserInput(); }, { passive: true });
     }
     map.on('resize', scheduleWorldFit);
     window.__worldFit = {   // diagnostic/test hook (like __choropleth)
         camera: worldFitCamera,
         apply: applyWorldFit,
         isAuto: () => autoWorldView,
+        forgetInput: () => { lastUserInputAt = -Infinity; },   // the spin may start at once
     };
 
     try {
@@ -1417,6 +1452,7 @@ async function initMap() {
     applyProjection();   // a globe requested before READY
     if (globeOn && autoWorldView) applyWorldFit();   // the start fit was computed for it, the projection now matches
     window.__attackRenderer = renderer;   // test/diagnostic hook (like __choropleth)
+    requestAnimationFrame(spinFrame);
 
     // Full Clear-Cache implementation (D38): queues in every state (the stub
     // already does that) plus renderer queue, attacker source/registry, marker

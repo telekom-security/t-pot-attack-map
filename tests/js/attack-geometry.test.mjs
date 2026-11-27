@@ -6,6 +6,8 @@ import {
   countryBounds,
   easeCircleIn,
   globeFitCamera,
+  globeSpinAllowed,
+  spinLongitude,
 } from '../../static/attack-geometry.mjs';
 
 // unwrapLongitude was removed with the 3.0.1 parity decision of 2026-09-01:
@@ -70,4 +72,27 @@ test('globeFitCamera fills 90 % under the perspective camera', () => {
 
 test('globeFitCamera floors at zoom 0', () => {
   assert.equal(globeFitCamera(10, 10).zoom, 0);
+});
+
+test('spinLongitude turns east at 1.5° per second and wraps into [-180, 180)', () => {
+  assert.equal(spinLongitude(10, 100), 10.15);
+  assert.equal(spinLongitude(179.95, 100), -179.9);
+  assert.equal(spinLongitude(-180, 0), -180);
+});
+
+test('spinLongitude caps a long frame gap (hidden tab) at 100 ms and ignores bad input', () => {
+  assert.equal(spinLongitude(0, 60000), 0.15);
+  assert.equal(spinLongitude(5, -50), 5);
+  assert.equal(spinLongitude(5, NaN), 5);
+  assert.equal(spinLongitude(NaN, 0), 0);
+});
+
+test('globeSpinAllowed: only a free globe 30 s after the last input', () => {
+  const free = { globe: true, reducedMotion: false, paused: false, busy: false, idleMs: 30000 };
+  assert.equal(globeSpinAllowed(free), true);
+  assert.equal(globeSpinAllowed({ ...free, idleMs: 29999 }), false);
+  for (const key of ['reducedMotion', 'paused', 'busy']) {
+    assert.equal(globeSpinAllowed({ ...free, [key]: true }), false, key);
+  }
+  assert.equal(globeSpinAllowed({ ...free, globe: false }), false);
 });

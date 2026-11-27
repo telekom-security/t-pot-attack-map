@@ -84,3 +84,22 @@ export function globeFitCamera(visW, visH, cameraDistance) {
   const zoom = Math.log2((R * 2 * Math.PI * Math.cos((GLOBE_CENTER[1] * Math.PI) / 180)) / 512);
   return { center: GLOBE_CENTER, zoom: Math.max(0, zoom) };
 }
+
+// The globe's idle spin: one turn in four minutes, eastwards like the Earth.
+export const GLOBE_SPIN_DEG_PER_S = 1.5;
+export const GLOBE_SPIN_IDLE_MS = 30000;
+const SPIN_MAX_STEP_MS = 100;   // a long frame gap (hidden tab) never jumps
+
+/** The centre longitude after dtMs of spin, wrapped into [-180, 180). */
+export function spinLongitude(lng, dtMs) {
+  const from = Number.isFinite(lng) ? lng : 0;
+  const dt = Number.isFinite(dtMs) ? Math.min(Math.max(dtMs, 0), SPIN_MAX_STEP_MS) : 0;
+  const to = from + (GLOBE_SPIN_DEG_PER_S * dt) / 1000;
+  return Math.round(((((to + 180) % 360) + 360) % 360 - 180) * 1e9) / 1e9;
+}
+
+/** Spin only a free globe: no reduced motion, no pause, nothing open or selected
+ *  (busy), and at least GLOBE_SPIN_IDLE_MS since the last user input. */
+export function globeSpinAllowed({ globe, reducedMotion, paused, busy, idleMs }) {
+  return Boolean(globe) && !reducedMotion && !paused && !busy && idleMs >= GLOBE_SPIN_IDLE_MS;
+}

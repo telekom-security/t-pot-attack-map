@@ -20,7 +20,10 @@ works with the CSP that forbids inline scripts and styles.
   period, the latest attack, sources, honeypots hit, and a curve of the range against the
   period before. It folds away (`b`) and remembers that.
 - **Map:** zoom, reset view and globe/flat (`g`) at the top left. The camera keeps the world
-  in the area the panels leave free.
+  in the area the panels leave free. The globe turns slowly eastwards (one turn in four
+  minutes); it stops on any drag, zoom or click, while a card, popup or hovered Top row
+  holds a selection, on Pause and with reduced motion, and turns on 30 s after the last
+  input.
 - **Top panel (right):** tabs Countries, Sources, Services, Honeypots and, when more than one
   sensor reports, Sensors; ten rows with share bars. Hovering a row highlights it on the map.
   A country row opens its card, a source row its popup or card, the other rows set their
