@@ -817,6 +817,45 @@ await page.close();
   await p5.close();
 }
 
+// U19. wall mode from ?kiosk: big type, no controls, the Top tab rotates, offline when stale, Escape leaves
+{
+  const p19 = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors19 = [];
+  p19.on('pageerror', (e) => errors19.push(e.message));
+  await p19.goto(BASE + '/?kiosk', { waitUntil: 'load' });
+  const visible = (sel) => p19.evaluate((s) => {
+    const n = document.querySelector(s);
+    return !!n && !n.hidden && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0;
+  }, sel);
+  const wall = await safe(p19.waitForFunction(() => document.body.classList.contains('wall'), null, { timeout: 10000 }).then(() => true));
+  const toastOn = await visible('#toast');
+  const look = await safe(p19.evaluate(() => ({
+    total: getComputedStyle(document.getElementById('band-total')).fontSize,
+    top: Math.round(document.getElementById('top-panel').getBoundingClientRect().width),
+  })));
+  const hidden = !(await visible('#range-menu')) && !(await visible('.tools'));
+  await p19.waitForTimeout(4500);
+  const toastOff = !(await visible('#toast'));
+  await safe(p19.waitForFunction(() => !!window.__ui?.pulse('24h'), null, { timeout: 30000 }));
+  const tab = () => p19.evaluate(() => document.querySelector('#top-tabs [aria-selected="true"]')?.dataset.tab ?? null);
+  const before = await tab();
+  await p19.evaluate(() => window.__ui.wallRotate());
+  const after = await tab();
+  const every = await p19.evaluate(() => window.__ui.pulse('24h')?.pulse.every ?? 15);
+  await p19.evaluate((ms) => window.__ui.skew(ms), 3 * every * 1000 + 2000);
+  const stale = await p19.waitForFunction(() =>
+    document.getElementById('live').dataset.state === 'offline' && document.getElementById('band').classList.contains('stale'),
+  null, { timeout: 2000 }).then(() => true, () => false);
+  await p19.evaluate(() => window.__ui.skew(0));
+  await p19.keyboard.press('Escape');
+  const left = await p19.evaluate(() => ({ wall: document.body.classList.contains('wall'), search: location.search }));
+  check('U19. wall mode',
+    wall === true && toastOn && toastOff && hidden && !!look && look.total === '96px' && look.top === 480 &&
+    before === 'countries' && after === 'sources' && stale && !left.wall && !/kiosk/.test(left.search) && errors19.length === 0,
+    JSON.stringify({ wall, toastOn, toastOff, hidden, look, before, after, stale, left, errors: errors19.slice(0, 2) }));
+  await p19.close();
+}
+
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
   const noGl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2'] });

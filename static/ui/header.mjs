@@ -1,8 +1,10 @@
-// static/ui/header.mjs — the header: both menus bound to the store, the clock, and the pressed state of
-// the tool buttons. The sound, drawer, wall and settings buttons get their actions in later tasks.
+// static/ui/header.mjs — the header: both menus bound to the store, the range as text for wall mode,
+// the clock, and the pressed state of the tool buttons. The sound, drawer, wall and settings buttons
+// get their actions in app.mjs.
 
 import { anyMenuOpen, closeMenus, createMenu } from './menu.mjs';
 import { clock, dateLine } from './format.mjs';
+import { RANGE_META } from './pulse-view.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localMinute = (d) =>
@@ -16,9 +18,12 @@ export function mountHeader({ store, doc = document, timers = globalThis }) {
   const dateEl = clockEl.querySelector('.clock-date');
   const timeEl = clockEl.querySelector('.time');
   const drawer = $('btn-drawer');
+  const rangeText = $('range-text');   // the range as plain text, for wall mode
 
   function sync(state) {
     range.set(state.range);
+    const name = RANGE_META[state.range].name;
+    rangeText.textContent = name.charAt(0).toUpperCase() + name.slice(1);
     layers.set(state.layers);
     drawer.setAttribute('aria-pressed', String(state.drawer === true));
   }

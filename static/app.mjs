@@ -1,6 +1,6 @@
 // static/app.mjs — the page: state, the socket, the header, the band, the live feed, the family
 // chips, the filter bar, the attacker popup, the Top panel and the card in its slot, the analysis
-// drawer with the search, and the map through window.AttackMapCore. map.js is a deferred classic script before this module, so the
+// drawer with the search, wall mode, and the map through window.AttackMapCore. map.js is a deferred classic script before this module, so the
 // facade exists when this runs; the map itself may still be loading or may have failed, and the
 // page works either way.
 
@@ -22,6 +22,7 @@ import { mountTopPanel } from './ui/top-panel.mjs';
 import { countryModel, mountCard, sourceModel } from './ui/card.mjs';
 import { mountDrawer } from './ui/drawer.mjs';
 import { search } from './ui/search.mjs';
+import { mountWall } from './ui/wall.mjs';
 import { discoverUrl } from './ui/kibana.mjs';
 import { setVar } from './ui/dom.mjs';
 
@@ -104,11 +105,13 @@ let liveFilter = filterOf(store.get());
 const stage = $('stage');
 const toastEl = $('toast');
 let toastTimer = null;
-function toast(text) {
-  toastEl.textContent = text;
+/** a short note on top of the map: a string, or a node built with ui/dom.mjs */
+function toast(content, ms = TOAST_MS) {
+  if (typeof content === 'string') toastEl.textContent = content;
+  else toastEl.replaceChildren(content);
   toastEl.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.hidden = true; }, TOAST_MS);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, ms);
 }
 
 const togglePause = () => store.set({ paused: !store.get().paused });
@@ -406,6 +409,20 @@ $('top-drawer').addEventListener('click', (ev) => {
   drawer.open();
 });
 
+// ---------- wall mode ----------
+
+const wall = mountWall({ store, top: topPanel, toast });
+// f and the button: nothing open over the map, and fullscreen if the browser allows it
+function enterWall() {
+  header.closeMenus();
+  closePopup();
+  closeCard();
+  if (store.get().drawer) drawer.close();
+  wall.enter({ fullscreen: true });
+}
+const toggleWall = () => (store.get().kiosk ? wall.leave() : enterWall());
+$('btn-wall').addEventListener('click', enterWall);
+
 // The camera keeps clear of the right-hand slot: the drawer (flush right, under the card it may
 // carry), else the card, else the Top panel unless it is folded.
 let padRight = null;
@@ -416,7 +433,8 @@ function relayout(force = false) {
   if (!drawerEl.hidden) {
     right = Math.round(drawerEl.getBoundingClientRect().width + inset);
   } else {
-    const slot = !cardEl.hidden ? cardEl : !topEl.hidden && store.get().topCollapsed !== true ? topEl : null;
+    const { topCollapsed, kiosk } = store.get();   // a wall never folds the Top panel
+    const slot = !cardEl.hidden ? cardEl : !topEl.hidden && (topCollapsed !== true || kiosk) ? topEl : null;
     const width = slot ? slot.getBoundingClientRect().width : 0;
     right = width > 0 ? Math.round(width + 2 * inset) : 0;
   }
@@ -434,6 +452,9 @@ if (typeof ResizeObserver === 'function') {
 
 // ---------- state ----------
 
+// a wall shows the whole band without forgetting that the page had it folded
+const syncBandFold = (state) => band.setFolded(state.bandFolded === true && state.kiosk !== true);
+
 store.subscribe((state, keys) => {
   const changed = (k) => keys.includes(k);
   if (changed('range')) {
@@ -446,10 +467,10 @@ store.subscribe((state, keys) => {
   if (changed('drawer')) document.body.classList.toggle('drawer-open', state.drawer === true);
   if (changed('card') || changed('range') || changed('drawer')) renderCard();
   if (changed('card') || changed('popup')) syncSelection();
-  if (changed('card') || changed('topCollapsed') || changed('drawer')) relayout();
+  if (changed('card') || changed('topCollapsed') || changed('drawer') || changed('kiosk')) relayout();
   if (changed('layers')) core?.setLayers(state.layers);
   if (changed('view')) syncGlobe(state);
-  if (changed('bandFolded')) band.setFolded(state.bandFolded);
+  if (changed('bandFolded') || changed('kiosk')) syncBandFold(state);
   if (changed('paused')) {
     core?.setPaused(state.paused);
     feed.setPaused(state.paused);
@@ -468,6 +489,7 @@ core?.setLayers(store.get().layers);
 core?.setFilter(liveFilter);
 core?.setPaused(store.get().paused);
 syncGlobe(store.get());
+syncBandFold(store.get());
 feed.setPaused(store.get().paused);
 feed.setRate(0);
 renderFilter();
@@ -482,7 +504,8 @@ if (settings.reduceMotion === 'on') {
 
 document.addEventListener('keydown', (ev) => {
   const action = keyAction(ev);
-  if (action === 'globe') toggleGlobe();
+  if (action === 'wall') toggleWall();
+  else if (action === 'globe') toggleGlobe();
   else if (action === 'band') toggleBand();
   else if (action === 'drawer') toggleDrawer();
   else if (action === 'search') {
@@ -492,12 +515,13 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault();
     togglePause();
   } else if (action === 'escape') {
-    const { popup: ip, card: c, drawer: open } = store.get();
-    const step = escapeStep({ menu: header.menuOpen(), popup: ip !== null, card: c !== null, drawer: open === true });
+    const { popup: ip, card: c, drawer: open, kiosk } = store.get();
+    const step = escapeStep({ menu: header.menuOpen(), popup: ip !== null, card: c !== null, drawer: open === true, wall: kiosk === true });
     if (step === 'menu') header.closeMenus();
     else if (step === 'popup') closePopup();
     else if (step === 'card') closeCard(true);
     else if (step === 'drawer') drawer.close();
+    else if (step === 'wall') wall.leave();
   }
 });
 
@@ -549,4 +573,5 @@ window.__ui = Object.freeze({
   cacheKind: () => cache?.kind ?? null,
   cacheRecent: (n) => (cache ?? NO_CACHE).recent(n),
   relayout: () => relayout(true),
+  wallRotate: () => wall.rotate(),
 });

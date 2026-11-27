@@ -37,7 +37,7 @@ export function footText(entry, now) {
 
 /** root: #top-panel. now() is the app's clock. onRow(tab, row, button, event) on a row click;
  *  onHover(tab, row) when the pointer enters a row, onHover(null) when it leaves.
- *  -> { render(entry), tick(), focusTab() } */
+ *  -> { render(entry), tick(), focusTab(), tabs() -> { list, tab, names } of the tabs on screen } */
 export function mountTopPanel(root, { store, now = Date.now, onRow, onHover } = {}) {
   const title = root.querySelector('#top-title');
   const fold = root.querySelector('#top-collapse');
@@ -198,5 +198,6 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover } = 
     focusTab() {
       tabsEl.querySelector('[aria-selected="true"]')?.focus();
     },
+    tabs: () => ({ list: [...tabsEl.children].map((b) => b.dataset.tab), tab, names: TABS }),
   };
 }

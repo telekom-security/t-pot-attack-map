@@ -1147,6 +1147,58 @@ button { font: inherit; color: inherit; }
 /* a card opened from the drawer lies over it, in its usual place */
 .drawer-open .card-panel { z-index: 26; }
 
+/* ---------- wall mode (spec 6.7): big type, no controls, everything drifts a little against burn-in ---------- */
+
+.range-text, .top-panel .dots, .top-panel .next { display: none; }
+.toast-text .i { margin-right: 6px; vertical-align: -3px; color: var(--glass); }
+.toast-text .kbd { margin: 0 2px; }
+
+.wall { --gutter: 64px; --inset: 24px; }
+.wall.cursor-hidden, .wall.cursor-hidden * { cursor: none !important; }
+
+/* wall.mjs moves these by --shift-x/--shift-y every 4 minutes */
+.wall .top > *, .wall .band-in, .wall .panel, .wall .stage > .chips { translate: var(--shift-x, 0) var(--shift-y, 0); }
+
+.wall .top { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 40px; min-height: 88px; }
+.wall .menus, .wall .tools, .wall .brand .version { display: none; }
+.wall .brand { font-size: 34px; line-height: 40px; }
+.wall .brand .app-name { font-size: 28px; }
+.wall .range-text { display: block; font-size: 18px; font-weight: 600; line-height: 32px; color: var(--mist); white-space: nowrap; }
+.wall .clock { font-size: 18px; }
+.wall .clock .time { font-size: 30px; }
+
+.wall .big { font-size: 96px; }
+.wall .facts { grid-template-columns: repeat(4, 176px); }
+.wall .fact { grid-template-rows: 24px 20px; }
+.wall .fact-value { font-size: 22px; line-height: 24px; }
+.wall .fact-label { font-size: 15px; line-height: 20px; }
+.wall .curve { height: 84px; }
+.wall .band-read .fold { display: none; }
+
+.wall .ctl, .wall #feed-pause, .wall .top-panel .tabs, .wall #top-collapse, .wall #top-drawer { display: none; }
+
+.wall .top-panel, .wall .card-panel { width: 480px; }
+.wall .top-panel.collapsed .top-body { display: block; }
+.wall .top-panel .rank { font-size: 17px; grid-template-columns: 24px minmax(0, 1fr) 72px 72px 52px; padding-top: 4px; }
+.wall .top-panel .rank.no-flag { grid-template-columns: minmax(0, 1fr) 72px 72px 52px; }
+.wall .top-panel .rank-row { height: 36px; }
+.wall .top-panel .rank .flag { width: 24px; height: 18px; }
+.wall .top-panel .dots { display: flex; gap: 6px; }
+.wall .top-panel .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--comb-lit); }
+.wall .top-panel .dots i.on { background: var(--magenta); }
+.wall .top-panel .next { display: inline; }
+
+.wall .feed { width: 860px; }
+.wall .feed-rows { font-size: 16px; grid-template-columns: 72px 20px minmax(0, 1fr) 150px 124px 210px; }
+.wall .feed-row { height: 32px; }
+.wall .feed-row:nth-child(n+6) { display: grid; }
+
+/* the chips stay as the legend only */
+.wall .stage > .chips { pointer-events: none; max-width: min(1000px, calc(100% - 860px - 3 * var(--inset))); }
+.wall .stage > .chips .chip { height: 36px; padding: 0 14px 0 12px; border-radius: 18px; font-size: 15px; }
+
+.wall .toast { height: 48px; padding: 0 20px; border-radius: 24px; font-size: 16px; }
+
 /* ---------- tablet: 768-1279 px (Task 10) ---------- */
 
 /* ---------- phone: < 768 px (Task 10) ---------- */
