@@ -43,6 +43,8 @@ test('rampColor clamps and treats NaN as 0', () => {
   assert.equal(rampColor(-1), '#010e15');
   assert.equal(rampColor(2), '#73003f');
   assert.equal(rampColor(NaN), '#010e15');
+  for (const bad of [undefined, null, '0.5', {}]) assert.equal(rampColor(bad), '#010e15', String(bad));
+  assert.equal(rampColor(Infinity), '#73003f');
 });
 
 test('expressions list every country once; empty input gives null', () => {

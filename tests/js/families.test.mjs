@@ -48,6 +48,8 @@ test('familyOf prefers a valid family, then the protocol, then other', () => {
   assert.equal(familyOf({}), 'other');
   assert.equal(familyOf(null), 'other');
   assert.equal(familyOf(undefined), 'other');
+  assert.equal(familyOf({ protocol: { toString: 1, valueOf: 1 } }), 'other');
+  assert.equal(familyOf({ protocol: ['SSH'] }), 'other');
 });
 
 test('lookups read own entries only', () => {

@@ -57,3 +57,21 @@ test('string ports, case and legacy events still match', () => {
   assert.equal(matches({ src_ip: '2001:DB8::1' }, normalizeFilter({ src: '2001:db8::1' })), true);
   assert.equal(matches({}, normalizeFilter({ honeypot: 'Cowrie' })), false);
 });
+
+test('event fields of the wrong type never throw and never match', () => {
+  const hostile = { toString: 1, valueOf: 1 };
+  const event = { protocol: hostile, family: hostile, iso_code: hostile, src_ip: hostile, dst_port: hostile,
+    honeypot: hostile, tpot_hostname: hostile };
+  const filter = normalizeFilter({ families: ['shell'], country: 'DE', src: '1.2.3.4', port: 22, honeypot: 'x', sensor: 'y' });
+  for (const key of Object.keys(filter)) {
+    assert.equal(matches(event, normalizeFilter({ [key]: filter[key] })), false, key);
+  }
+  assert.equal(matches({ iso_code: ['DE'] }, normalizeFilter({ country: 'DE' })), false);
+  assert.equal(matches({ src_ip: ['1.2.3.4'] }, normalizeFilter({ src: '1.2.3.4' })), false);
+  assert.equal(matches({ dst_port: [22] }, normalizeFilter({ port: 22 })), false);
+});
+
+test('honeypot and sensor names are stored trimmed', () => {
+  assert.deepEqual(normalizeFilter({ honeypot: ' Cowrie ', sensor: '\thive-1 ' }), { honeypot: 'Cowrie', sensor: 'hive-1' });
+  assert.equal(matches({ honeypot: 'cowrie' }, normalizeFilter({ honeypot: ' Cowrie' })), true);
+});

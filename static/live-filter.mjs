@@ -18,9 +18,9 @@ function validPort(value) {
 }
 
 function validName(value) {
-  if (typeof value !== 'string' || CONTROL.test(value)) return null;
-  const length = value.trim().length;
-  return length >= 1 && length <= 64 ? value : null;
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  return name.length >= 1 && name.length <= 64 && !CONTROL.test(name) ? name : null;
 }
 
 /** Untrusted filter input -> frozen Filter | null. Each key survives only with
@@ -50,9 +50,9 @@ export function matches(event, filter) {
   if (filter == null) return true;
   const e = event ?? {};
   if (filter.families && !filter.families.includes(familyOf(e))) return false;
-  if (filter.country !== undefined && String(e.iso_code).toUpperCase() !== filter.country) return false;
-  if (filter.src !== undefined && String(e.src_ip).toLowerCase() !== filter.src) return false;
-  if (filter.port !== undefined && Number(e.dst_port) !== filter.port) return false;
+  if (filter.country !== undefined && !(typeof e.iso_code === 'string' && e.iso_code.toUpperCase() === filter.country)) return false;
+  if (filter.src !== undefined && !(typeof e.src_ip === 'string' && e.src_ip.toLowerCase() === filter.src)) return false;
+  if (filter.port !== undefined && validPort(e.dst_port) !== filter.port) return false;
   if (filter.honeypot !== undefined && !sameText(e.honeypot, filter.honeypot)) return false;
   if (filter.sensor !== undefined && !sameText(e.tpot_hostname, filter.sensor)) return false;
   return true;

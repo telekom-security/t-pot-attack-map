@@ -25,10 +25,11 @@ working — the data channel never depends on the map.
 - **Basemap:** the dark style (`static/styles/dark.json`) draws the water with a honeycomb
   texture; the light style stays available through the theme toggle.
 - **Families:** every protocol belongs to one of seven families. Each family has one colour,
-  used for arcs, dots and the legend: `shell` (Remote shell), `web`, `files` (Files &
+  used for arcs and dots: `shell` (Remote shell), `web`, `files` (Files &
   directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical) and
   `other`. Map colours come only from `static/families.mjs`, never from the `color` field of
-  a message.
+  a message. The "Service Types" legend and the live feed of the current dashboard still use
+  the legacy per-protocol colours; the new UI replaces them with the families.
 - **Country shading:** countries are shaded by their event count in the 24 h Pulse
   (`countries`). The shading crossfades into a density heatmap of the source coordinates
   when zooming in.
@@ -48,7 +49,7 @@ become HTML: popups take DOM nodes only.
 
 | Method | Effect |
 |---|---|
-| `traffic(msg)` | renders one `Traffic` message (queued while the map starts) |
+| `traffic(msg)` | renders one `Traffic` message (queued while the map starts); a message without an IP-like `src_ip` or with invalid coordinates is ignored |
 | `setCountryCounts(countries)` | the Pulse `countries` list for the shading |
 | `setLayers(mode)` | `mixed` (default), `countries`, `heatmap` or `lines` (no shading) |
 | `setFilter(filter)` | live filter for arcs and dots: `{ families: [...], country, src, port, honeypot, sensor }` (all optional, AND); `null` shows everything |
@@ -64,7 +65,7 @@ become HTML: popups take DOM nodes only.
 | `state()` | the current settings, for tests |
 
 Events: `ready` and `failed` (`{ title, detail }`) fire once; a listener added later still gets
-them once. `source-click` (`{ ip, key, lngLat }`), `country-click` (`{ iso, name }`) and
+them once. At `ready` every query works, `focusCountry` included. `source-click` (`{ ip, key, lngLat }`), `country-click` (`{ iso, name }`) and
 `sensor-click` (`{ name, lngLat }`) fire on map clicks. A throwing listener is logged and does
 not stop the others.
 

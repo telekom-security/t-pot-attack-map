@@ -206,15 +206,28 @@ function getProtocolColor(protocol) {
 // ---------------------------------------------------------------------------
 function attackersFeatureCollection() {
     const features = Object.values(circlesObject);
-    return { type: 'FeatureCollection', features: filter ? features.filter((f) => dotShown(f.properties.key)) : features };
+    if (!filter || !liveFilter) return { type: 'FeatureCollection', features: features };
+    // under a filter a dot shows the family of its newest MATCHING attack
+    const shown = [];
+    for (const f of features) {
+        const family = dotFamily(f.properties.key);
+        if (family === null) continue;
+        shown.push(family === f.properties.family ? f
+            : { ...f, properties: { ...f.properties, family: family, color: families.familyColor(family) } });
+    }
+    return { type: 'FeatureCollection', features: shown };
 }
 
-// A dot shows while one of its last 50 attack records matches the filter.
-function dotShown(key) {
-    if (!circlesObject[key]) return false;
-    if (!filter || !liveFilter) return true;
-    const data = circleAttackData[key];
-    return !!data && data.attacks.some((a) => liveFilter.matches(a, filter));
+// The family a dot is drawn in, or null while it is hidden: a dot shows while
+// one of its last 50 attack records matches the filter.
+function dotFamily(key) {
+    if (!circlesObject[key]) return null;
+    if (!filter || !liveFilter) return circlesObject[key].properties.family;
+    const attacks = circleAttackData[key] ? circleAttackData[key].attacks : [];
+    for (let i = attacks.length - 1; i >= 0; i--) {
+        if (liveFilter.matches(attacks[i], filter)) return attacks[i].family;
+    }
+    return null;
 }
 
 function attackersSourceSpec() {
@@ -669,7 +682,7 @@ window.__choropleth = {
 // browser already fetched this URL for the GeoJSON source; force-cache reuses
 // that response instead of a second download.
 function loadCountryIdSet() {
-    fetch(new URL('static/data/countries.geojson', document.baseURI).href, { cache: 'force-cache' })
+    return fetch(new URL('static/data/countries.geojson', document.baseURI).href, { cache: 'force-cache' })
         .then((r) => r.json())
         .then((fc) => {
             countryIdSet = new Set(fc.features.map((f) => f.properties.ISO_A2_EH));
@@ -1477,9 +1490,27 @@ function toAttackEvent(msg) {
     };
 }
 
+// A Traffic message the map can draw: an IP-like source and real coordinates.
+// Anything else would key the registries by garbage (or by '__proto__') and
+// make map.project throw.
+const usableLat = (v) => typeof v === 'number' && v >= -90 && v <= 90;
+const usableLng = (v) => typeof v === 'number' && Number.isFinite(v);
+function trafficUsable(msg) {
+    return msg !== null && typeof msg === 'object' &&
+        typeof msg.src_ip === 'string' && IP_LIKE.test(msg.src_ip) &&
+        usableLat(msg.src_lat) && usableLng(msg.src_long) &&
+        usableLat(msg.dst_lat) && usableLng(msg.dst_long);
+}
+
+// One bad message must never stop the caller (the startup drain, the socket).
+function renderSafely(msg) {
+    try { renderMapTraffic(msg); } catch (err) { console.error('[MAP] Traffic render failed', err); }
+}
+
 // renderMapTraffic gates ALL map side effects together (D34): registry
 // bookkeeping, attacker circle, honeypot marker and the transient animation.
 function renderMapTraffic(msg) {
+    if (!trafficUsable(msg)) return;
     var srcLatLng = { lat: msg.src_lat, lng: msg.src_long };
     var dstLatLng = { lat: msg.dst_lat, lng: msg.dst_long };
 
@@ -1551,7 +1582,7 @@ function renderMapTraffic(msg) {
         selectedSourceKey = srcKey;   // the ring follows the newest dot holding the IP
         applySelectedSource();
     }
-    const shownBefore = dotShown(srcKey);
+    const familyBefore = dotFamily(srcKey);
 
     // Attack bookkeeping (as 3.0.1, without the pointless Promise.all)
     const attackData = {
@@ -1591,8 +1622,8 @@ function renderMapTraffic(msg) {
         circleAttackData[srcKey].attacks = circleAttackData[srcKey].attacks.slice(-50);
     }
     // under a filter, the new record (or the one that just fell out of the
-    // last 50) can show or hide this dot
-    if (dotShown(srcKey) !== shownBefore) syncAttackersSource();
+    // last 50) can show, hide or recolour this dot
+    if (dotFamily(srcKey) !== familyBefore) syncAttackersSource();
 }
 
 const messageHandlers = {
@@ -1703,10 +1734,11 @@ const AttackMapCore = Object.freeze({
     // queues (keep-newest), FAILED drops
     traffic(msg) {
         if (mapLifecycle === 'READY') {
-            renderMapTraffic(msg);
+            renderSafely(msg);
             return;
         }
         if (mapLifecycle === 'INITIALIZING') {
+            if (!trafficUsable(msg)) return;
             if (startupTrafficQueue.length >= MAX_STARTUP_TRAFFIC) {
                 startupTrafficQueue.shift();           // keep-newest: drop the OLDEST
                 warnOnce('startup-queue', '[MAP-STARTUP] queue full, dropping oldest');
@@ -2228,16 +2260,18 @@ async function initMap() {
 
     // Choropleth: id set for unmatched-code logging, the Pulse counts that
     // arrived while the map was still INITIALIZING, and the heat (WP7)
-    loadCountryIdSet();
+    const countriesLoaded = loadCountryIdSet();
     applyChoroplethIntensities();
     scheduleHeatFlush();
 
     // Drain the startup traffic queue in order, then the restore queue (§7.1/§7.2)
-    for (const queued of startupTrafficQueue) renderMapTraffic(queued);
+    for (const queued of startupTrafficQueue) renderSafely(queued);
     startupTrafficQueue.length = 0;
 
     window.processRestoredAttack = realProcessRestoredAttack;
-    for (const e of pendingRestored) realProcessRestoredAttack(e);
+    for (const e of pendingRestored) {
+        try { realProcessRestoredAttack(e); } catch (err) { console.error('[MAP] restore failed', err); }
+    }
     pendingRestored.length = 0;
 
     selectSource(selectedSourceIp);   // a source selected before READY gets its ring now
@@ -2247,8 +2281,13 @@ async function initMap() {
     pendingTheme = null;
     if (startTheme !== themeTheMapWasBuiltWith) updateMapTheme(startTheme);
 
+    // a ready listener may call focusCountry at once, so wait for the
+    // geometry (a cache hit: MapLibre already loaded the same URL)
+    await Promise.race([countriesLoaded, new Promise((resolve) => setTimeout(resolve, 5000))]);
+    if (mapLifecycle !== 'READY') return;
+
     console.log(`[MAP] READY — MapLibre ${maplibregl.getVersion ? maplibregl.getVersion() : ''}, basemap z${header.minZoom}-${header.maxZoom}`);
-    emit('ready');   // after both queues drained
+    emit('ready');   // after both queues drained and the country geometry
 }
 
 // ---------------------------------------------------------------------------

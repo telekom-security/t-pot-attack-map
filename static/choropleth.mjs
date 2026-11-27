@@ -35,7 +35,7 @@ const hex2 = (n) => n.toString(16).padStart(2, '0');
 
 /** Linear sRGB interpolation along CHOROPLETH_RAMP -> lower-case '#rrggbb'. */
 export function rampColor(t) {
-  const x = Number.isNaN(t) ? 0 : Math.min(1, Math.max(0, t));
+  const x = (typeof t !== 'number' || Number.isNaN(t)) ? 0 : Math.min(1, Math.max(0, t));
   let i = 1;
   while (i < CHOROPLETH_RAMP.length - 1 && x > CHOROPLETH_RAMP[i][0]) i++;
   const [t0, c0] = CHOROPLETH_RAMP[i - 1];

@@ -40,6 +40,8 @@ export const FALLBACK_COLOR = '#7A7A85';
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
 const safeColor = (c) => (typeof c === 'string' && HEX6.test(c) ? c : FALLBACK_COLOR);
+const usablePoint = (p) => p != null && typeof p.lng === 'number' && Number.isFinite(p.lng) &&
+  typeof p.lat === 'number' && p.lat >= -90 && p.lat <= 90;
 
 /** '#RRGGBB' -> 'rgba(r,g,b,alpha)'. Anything else uses FALLBACK_COLOR, so a
  *  bad colour can never make CanvasGradient.addColorStop throw. */
@@ -184,7 +186,8 @@ export class AttackRenderer {
    * frozen for the event's lifetime (D15).
    */
   spawn(event) {
-    if (!this.map) return;
+    // map.project throws on NaN or |lat| > 90, which would stop every frame
+    if (!this.map || !event || !usablePoint(event.src) || !usablePoint(event.dst)) return;
     // 3.0.1 parity (maintainer decision 2026-09-01, replaces the HANDOFF-v2
     // §9.2 shortest-path unwrap): the destination longitude is used RAW —
     // an arc never crosses the antimeridian and always connects the two

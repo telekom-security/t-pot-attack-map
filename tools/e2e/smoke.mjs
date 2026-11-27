@@ -144,6 +144,24 @@ const filtered = await safe(page.evaluate(async () => {
 }));
 check('6b. filter limits arcs and dots', !!filtered && filtered.arcs && filtered.dots && filtered.nDots > 0,
   JSON.stringify(filtered));
+const dotColour = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore;
+  const { familyColor } = await import('/static/families.mjs');
+  const at = (protocol, dst_port) => ({ src_ip: '198.51.100.7', src_lat: -60.5, src_long: -150.5,
+    dst_lat: 50.1, dst_long: 8.7, protocol, dst_port, iso_code: 'XX' });
+  const dot = async () => (await window.map.getSource('attackers').getData()).features
+    .find((f) => f.properties.key === '-60.5,-150.5')?.properties.color ?? null;
+  core.setFilter({ families: ['web'] });
+  core.traffic(at('HTTP', 80));
+  core.traffic(at('SSH', 22));
+  await new Promise((r) => setTimeout(r, 300));
+  const filteredColour = await dot();
+  core.setFilter(null);
+  await new Promise((r) => setTimeout(r, 300));
+  return { filtered: filteredColour === familyColor('web'), unfiltered: (await dot()) === familyColor('shell') };
+}));
+check('6b. under a filter a dot shows its newest matching family', !!dotColour && dotColour.filtered && dotColour.unfiltered,
+  JSON.stringify(dotColour));
 const clicked = await safe(page.evaluate(async () => {
   const core = window.AttackMapCore;
   core.clear();
@@ -233,13 +251,19 @@ check('7c. the globe fills 90 % of the visible area', !!globeFit && Math.abs(glo
   JSON.stringify(globeFit));
 
 // 8. theme round trip; custom pieces and view state restored; choropleth has intensity
-await page.evaluate(() => {
+const ringIp = await page.evaluate(() => {
+  const data = Object.values(window.circleAttackData).find((d) => Object.keys(d.ips).length > 0);
+  return data ? Object.keys(data.ips)[0] : null;
+});
+await page.evaluate((ip) => {
   const core = window.AttackMapCore;
   core.setGlobe(true);
   core.selectCountry('DE');
   core.setLayers('countries');
+  core.selectSource(ip);
+  core.setPadding({ right: 300 });
   document.documentElement.setAttribute('data-theme', 'light');
-});
+}, ringIp);
 await page.waitForFunction(() => window.map.isStyleLoaded(), { timeout: 15000 });
 await page.waitForTimeout(1200);
 check('8. globe, selection and layer mode survive the theme switch', await safe(page.evaluate(() => {
@@ -249,6 +273,12 @@ check('8. globe, selection and layer mode survive the theme switch', await safe(
     map.getLayoutProperty('choropleth', 'visibility') === 'visible' &&
     map.getLayoutProperty('attack-heat', 'visibility') === 'none';
 })));
+check('8. source ring and padding survive the theme switch', !!ringIp && await safe(page.evaluate((ip) => {
+  const map = window.map, core = window.AttackMapCore, at = core.sourceAt(ip);
+  return !!at && !!map.getLayer('selected-source') &&
+    JSON.stringify(map.getFilter('selected-source')) === JSON.stringify(['==', ['get', 'key'], at.key]) &&
+    map.getPadding().right === 300 && core.state().padding.right === 300;
+}, ringIp)), String(ringIp));
 check('8. attackers restored after setStyle',
   await page.evaluate(() => !!window.map.getSource('attackers') && !!window.map.getLayer('attackers-layer')));
 check('8. countries + choropleth restored',
@@ -265,6 +295,7 @@ await page.evaluate(() => {
   const core = window.AttackMapCore;
   core.setGlobe(false);
   core.selectCountry(null);
+  core.selectSource(null);
   core.setLayers('mixed');
   core.setPadding({});
   core.resetView();
@@ -334,11 +365,31 @@ await page.close();
   await p3.waitForTimeout(1500);                      // events queue during INITIALIZING
   await p3.evaluate(() => window.clearMapVisuals());  // pre-READY stub (D38)
   await safe(p3.evaluate(() => window.AttackMapCore.setFilter({ families: ['shell'] })));
+  // a ready listener from before READY, and garbage in the startup queue
+  await safe(p3.evaluate(() => {
+    const core = window.AttackMapCore;
+    window.__readyFocus = 'pending';
+    core.on('ready', () => { window.__readyFocus = core.focusCountry('DE'); });
+    const at = (over) => ({ src_ip: '198.51.100.9', src_lat: 1, src_long: 1, dst_lat: 2, dst_long: 2, protocol: 'SSH', ...over });
+    for (const bad of [null, 42, at({ src_ip: 'constructor' }), at({ src_ip: '__proto__', ip_rep: 'polluted' }),
+      at({ src_lat: NaN }), at({ dst_lat: 95 }), at({ src_long: '1' })]) core.traffic(bad);
+  }));
   await p3.waitForFunction(() => window.map && window.map.loaded && window.map.loaded(), { timeout: 30000 });
-  const earlyFilter = await safe(p3.evaluate(() => new Promise((resolve) =>
-    window.AttackMapCore.on('ready', () => resolve(window.AttackMapCore.state().filter)))));
+  const earlyFilter = await safe(p3.evaluate(() => Promise.race([
+    new Promise((resolve) => window.AttackMapCore.on('ready', () => resolve(window.AttackMapCore.state().filter))),
+    new Promise((resolve) => setTimeout(() => resolve('no ready'), 15000)),
+  ])));
   check('11. a filter set before READY applies at READY',
     JSON.stringify(earlyFilter?.families) === JSON.stringify(['shell']), JSON.stringify(earlyFilter));
+  const afterGarbage = await safe(p3.evaluate(() => ({
+    focus: window.__readyFocus,
+    polluted: ({}).ip_rep !== undefined,
+    dots: Object.keys(window.circlesObject).filter((k) => k === '1,1' || k.includes('NaN')),
+  })));
+  check('11. garbage in the startup queue is dropped and ready still fires',
+    !!afterGarbage && !afterGarbage.polluted && afterGarbage.dots.length === 0 && earlyFilter !== 'no ready',
+    JSON.stringify(afterGarbage));
+  check('11. focusCountry works inside a ready listener', afterGarbage?.focus === true, JSON.stringify(afterGarbage?.focus));
   const leaked = await p3.evaluate(() => Object.keys(window.markersObject).length + Object.keys(window.circlesObject).length);
   // events arriving AFTER the clear may render; the pre-clear queue must not.
   // With rate 5/s and ~0s between clear and READY, a strict zero right at READY:

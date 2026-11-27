@@ -407,3 +407,15 @@ test('withAlpha parses #RRGGBB and falls back for anything else', () => {
   assert.equal(withAlpha(undefined, 0), 'rgba(122,122,133,0)');
   assert.equal(FALLBACK_COLOR, '#7A7A85');
 });
+
+test('events with unusable coordinates are never queued', () => {
+  const { r } = makeRenderer(stubMap());
+  for (const over of [
+    { src: { lng: NaN, lat: 0 } }, { dst: { lng: 10, lat: Infinity } }, { src: { lng: 10, lat: 95 } },
+    { dst: { lng: 10, lat: -90.5 } }, { src: { lng: '10', lat: 50 } }, { dst: null }, { src: undefined },
+  ]) r.spawn(EVENT(over));
+  r.spawn(null);
+  assert.equal(r.queue.length, 0);
+  r.spawn(EVENT({ dst: { lng: 190, lat: 90 } }));   // a world copy and the pole are fine
+  assert.equal(r.queue.length, 1);
+});

@@ -43,7 +43,7 @@ export function isFamily(id) {
 export function familyOf(event) {
   if (event == null) return 'other';
   if (isFamily(event.family)) return event.family;
-  const protocol = String(event.protocol).toUpperCase();
+  const protocol = typeof event.protocol === 'string' ? event.protocol.toUpperCase() : '';
   return own(FAMILY_BY_PROTOCOL, protocol) ? FAMILY_BY_PROTOCOL[protocol] : 'other';
 }
 
