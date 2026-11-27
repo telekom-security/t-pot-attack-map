@@ -250,30 +250,31 @@ const globeFit = await safe(page.evaluate(async () => {
 check('7c. the globe fills 90 % of the visible area', !!globeFit && Math.abs(globeFit.width - globeFit.target) < 0.05 * globeFit.target,
   JSON.stringify(globeFit));
 
-// 8. theme round trip; custom pieces and view state restored; choropleth has intensity
+// 8. full style reload; custom pieces and view state restored; choropleth has intensity
 const ringIp = await page.evaluate(() => {
   const data = Object.values(window.circleAttackData).find((d) => Object.keys(d.ips).length > 0);
   return data ? Object.keys(data.ips)[0] : null;
 });
-await page.evaluate((ip) => {
+const reloaded = await safe(page.evaluate(async (ip) => {
   const core = window.AttackMapCore;
   core.setGlobe(true);
   core.selectCountry('DE');
   core.setLayers('countries');
   core.selectSource(ip);
   core.setPadding({ right: 300 });
-  document.documentElement.setAttribute('data-theme', 'light');
-}, ringIp);
+  return window.__reloadStyle();
+}, ringIp));
+check('8. the style reload starts', reloaded === true, String(reloaded));
 await page.waitForFunction(() => window.map.isStyleLoaded(), { timeout: 15000 });
 await page.waitForTimeout(1200);
-check('8. globe, selection and layer mode survive the theme switch', await safe(page.evaluate(() => {
+check('8. globe, selection and layer mode survive the style reload', await safe(page.evaluate(() => {
   const map = window.map;
   return map.getProjection().type === 'globe' &&
     JSON.stringify(map.getFilter('country-selected-line')).includes('"DE"') &&
     map.getLayoutProperty('choropleth', 'visibility') === 'visible' &&
     map.getLayoutProperty('attack-heat', 'visibility') === 'none';
 })));
-check('8. source ring and padding survive the theme switch', !!ringIp && await safe(page.evaluate((ip) => {
+check('8. source ring and padding survive the style reload', !!ringIp && await safe(page.evaluate((ip) => {
   const map = window.map, core = window.AttackMapCore, at = core.sourceAt(ip);
   return !!at && !!map.getLayer('selected-source') &&
     JSON.stringify(map.getFilter('selected-source')) === JSON.stringify(['==', ['get', 'key'], at.key]) &&
@@ -286,11 +287,9 @@ check('8. countries + choropleth restored',
     ['choropleth', 'country-hit', 'country-selected-fill', 'country-selected-line'].every((id) => !!window.map.getLayer(id))));
 check('8. at least one non-zero choropleth intensity',
   await page.evaluate(() => Object.values(window.__choropleth.intensities()).some((v) => v > 0)));
-await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-await page.waitForFunction(() => window.map.isStyleLoaded(), { timeout: 15000 });
-await page.waitForTimeout(1200);
-check('8. honeycomb back on the dark style',
-  await page.evaluate(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('water_honeycomb')));
+check('8. honeycomb back after the style reload',
+  await page.waitForFunction(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('water_honeycomb'),
+    { timeout: 10000 }).then(() => true, () => false));
 await page.evaluate(() => {
   const core = window.AttackMapCore;
   core.setGlobe(false);
@@ -316,10 +315,113 @@ check('9. heat accumulator empty after Clear Cache', afterClear.heat === 0, `hea
 await page.waitForFunction(() => Object.keys(window.circleAttackData || {}).length > 0, { timeout: 30000 });
 check('9. later events still render after Clear Cache', true);
 
+// U. the new shell: header, band, keys, staleness (page 1)
+await page.evaluate(async () => { window.__fmt = (await import('/static/ui/format.mjs')).fmt; });
+const bandShows = (range) => page.waitForFunction((r) => {
+  const entry = window.__ui.pulse(r);
+  return !!entry && document.getElementById('band-total').textContent === window.__fmt(entry.pulse.total);
+}, range, { timeout: 15000 }).then(() => true, () => false);
+{
+  const brand = await page.evaluate(() => document.querySelector('.brand a')?.getAttribute('href'));
+  await page.click('#range-menu .menu-button');
+  const opened = await page.evaluate(() => {
+    const menu = document.getElementById('range-menu');
+    return menu.classList.contains('open') && menu.querySelector('.menu-button').getAttribute('aria-expanded') === 'true';
+  });
+  await page.keyboard.press('ArrowDown');
+  const moved = await page.evaluate(() => document.activeElement?.dataset.value === '1h');
+  await page.keyboard.press('Escape');
+  const closed = await page.evaluate(() => {
+    const menu = document.getElementById('range-menu');
+    return !menu.classList.contains('open') && document.activeElement === menu.querySelector('.menu-button');
+  });
+  await page.click('#range-menu .menu-button');
+  await page.click('#range-menu [data-value="1h"]');
+  const hour = await page.evaluate(() => ({
+    search: location.search, title: document.getElementById('band-title').textContent,
+  }));
+  const hourTotal = await bandShows('1h');
+  await page.click('#range-menu .menu-button');
+  await page.click('#range-menu [data-value="24h"]');
+  const cleared = await page.evaluate(() => location.search === '');
+  check('U1. header menus work by mouse and keyboard',
+    brand === '/' && opened && moved && closed && hour.search === '?range=1h' &&
+    hour.title === 'Attacks in the last hour' && hourTotal && cleared,
+    JSON.stringify({ brand, opened, moved, closed, hour, hourTotal, cleared }));
+}
+{
+  const total = await bandShows('24h');
+  const band = await page.evaluate(() => ({
+    live: document.getElementById('live').dataset.state,
+    demo: !document.getElementById('demo-pill').hidden,
+    curves: [...document.querySelectorAll('#band-curve path')].filter((p) => (p.getAttribute('d') ?? '') !== '').length,
+  }));
+  check('U2. the Pulse reaches the band', total && band.live === 'live' && band.demo && band.curves >= 2,
+    JSON.stringify({ total, ...band }));
+}
+check('U3. the landing fonts load', await safe(page.evaluate(async () => {
+  await document.fonts.ready;
+  return document.fonts.check('800 56px "Atkinson Hyperlegible Next"') && document.fonts.check('16px "Russo One"');
+})));
+{
+  const folded = () => page.evaluate(() => ({
+    body: document.body.classList.contains('band-folded'),
+    stored: JSON.parse(localStorage.getItem('attack-map-settings') ?? '{}').bandFolded ?? null,
+  }));
+  await page.keyboard.press('b');
+  const on = await folded();
+  await page.keyboard.press('b');
+  const off = await folded();
+  check('U4. b folds the band and remembers it',
+    on.body && on.stored === true && !off.body && off.stored === false, JSON.stringify({ on, off }));
+}
+{
+  const every = await page.evaluate(() => window.__ui.pulse('24h')?.pulse.every ?? 15);
+  await page.evaluate((ms) => window.__ui.skew(ms), 3 * every * 1000 + 2000);
+  const stale = await page.waitForFunction(() =>
+    document.getElementById('live').dataset.state === 'offline' && document.getElementById('band').classList.contains('stale'),
+  null, { timeout: 2000 }).then(() => true, () => false);
+  await page.evaluate(() => window.__ui.skew(0));
+  const back = await page.waitForFunction(() =>
+    document.getElementById('live').dataset.state === 'live' && !document.getElementById('band').classList.contains('stale'),
+  null, { timeout: (every + 5) * 1000 }).then(() => true, () => false);
+  check('U6. a stale range shows offline', stale && back, JSON.stringify({ every, stale, back }));
+}
+
 check('4. zero third-party requests', thirdParty.length === 0, thirdParty.slice(0, 3).join(', '));
 check('4. no CSP violations', (await page.evaluate(() => window.__cspViolations)).length === 0);
 check('4. no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 await page.close();
+
+// U5. the URL carries range, layers and view; unknown or bad keys are dropped
+{
+  const p5 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors5 = [];
+  p5.on('pageerror', (e) => errors5.push(e.message));
+  await p5.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener('securitypolicyviolation', (e) =>
+      window.__cspViolations.push(`${e.violatedDirective}: ${e.blockedURI}`));
+  });
+  await p5.goto(BASE + '/?range=1m&layers=heatmap&view=globe&only=evil&port=0', { waitUntil: 'load' });
+  const labels = await p5.evaluate(() => [...document.querySelectorAll('.menu-button .menu-label')].map((n) => n.textContent));
+  const ready = await safe(p5.evaluate(() => Promise.race([
+    new Promise((r) => window.AttackMapCore.on('ready', () => r(true))),
+    new Promise((r) => setTimeout(() => r(false), 30000)),
+  ])));
+  const after = await safe(p5.evaluate(() => ({
+    layers: window.AttackMapCore.state().layers,
+    projection: window.map?.getProjection().type,
+    search: location.search,
+    csp: window.__cspViolations.length,
+  })));
+  check('U5. URL state round trip',
+    labels[0] === 'Last minute' && labels[1] === 'Heatmap' && ready === true && !!after &&
+    after.layers === 'heatmap' && after.projection === 'globe' &&
+    after.search === '?range=1m&layers=heatmap&view=globe' && after.csp === 0 && errors5.length === 0,
+    JSON.stringify({ labels, ready, after, errors: errors5.slice(0, 2) }));
+  await p5.close();
+}
 
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
@@ -331,8 +433,9 @@ await page.close();
   await p2.waitForFunction(() => !document.getElementById('map-failure-panel').hidden, { timeout: 30000 });
   check('10. failure panel shown without WebGL2', true);
   check('10. window.map === null after failure (D37)', await p2.evaluate(() => window.map === null));
-  await p2.waitForFunction(() => (window.attackMapDashboard?.attackHistory ?? []).length > 0, { timeout: 30000 });
-  check('10. dashboard still receives data after map failure (§13.6)', true);
+  await p2.waitForFunction(() => /^\d{1,3}(,\d{3})*$/.test(document.getElementById('band-total')?.textContent ?? '') &&
+    !document.getElementById('band').classList.contains('loading'), { timeout: 20000 });
+  check('10. band still receives data after map failure (§13.6)', true);
   check('10. AttackMapCore setters throw nothing in FAILED', await safe(p2.evaluate(() => {
     const c = window.AttackMapCore;
     c.setFilter({ families: ['shell'] }); c.setLayers('countries'); c.selectCountry('DE');

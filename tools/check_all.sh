@@ -74,10 +74,12 @@ for f in tools/*.sh; do sh -n "$f" || fail "syntax: $f"; done
 step "Unit tests: map modules and UI models (node --test)"
 node --test tests/js/*.test.mjs tests/js/ui/*.test.mjs || fail "node --test"
 
-step "No HTML sinks in the UI (app.mjs, static/ui/)"
+step "No HTML sinks in the UI (app.mjs, static/ui/, index.html)"
 # wire strings reach the DOM as text only; dynamic styles go through CSSOM custom properties
 HITS=$(grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\(['\"]style|style\.cssText" \
   static/app.mjs static/ui/ 2>/dev/null)
+# the page itself: no inline styles and no inline handlers (the CSP blocks both)
+HITS="$HITS$(grep -nE ' style="| on[a-z]+="' static/index.html 2>/dev/null)"
 if [ -n "$HITS" ]; then echo "$HITS"; fail "HTML sink in the UI"; else echo "OK"; fi
 
 step "ISO coverage (vendor_countries.mjs --verify, offline)"

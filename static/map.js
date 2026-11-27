@@ -1,24 +1,12 @@
-// T-Pot Attack Map 4.0 — MapLibre GL + PMTiles migration (HANDOFF-v2 WP6).
-// Two independent startup domains (D29): startDataChannel() (WebSocket, stats,
-// dashboard) never depends on initMap() succeeding. Map lifecycle is explicit
-// (D34): INITIALIZING -> READY | FAILED, with a bounded startup-only queue.
+// T-Pot Attack Map 24.04.2 — the map: MapLibre GL + PMTiles, arcs, dots, hives,
+// country shading, and the window.AttackMapCore facade. The socket and the page
+// around the map live in app.mjs (D29: the data channel never depends on the map).
+// Map lifecycle is explicit (D34): INITIALIZING -> READY | FAILED, with a bounded
+// startup-only queue.
 
-// Global WebSocket connection state variables
-let webSocket = null;
-let reconnectAttempts = 0;
-let reconnectDelay = 60000; // Fixed 60 second delay
-let heartbeatInterval = null;
-let isReconnecting = false;
-let connectionHealthCheck = null;
-
-// Page visibility and connection health tracking
+// Page visibility: no animation backlog while hidden, no burst on return
 let isPageVisible = !document.hidden;
-let isWakingUp = false; // Flag to suppress animation burst on tab wake
-window.lastWebSocketMessageTime = Date.now(); // For connection health (heartbeat)
-window.lastValidDataTime = Date.now(); // For "Connected" vs "Idle" state tracking
-
-// Global connection flag for dashboard synchronization
-window.webSocketConnected = false;
+let isWakingUp = false;
 
 // ---------------------------------------------------------------------------
 // Map lifecycle state (D34/D37) — everything below is renderer-local
@@ -38,9 +26,7 @@ let liveFilter = null;          // static/live-filter.mjs — filter validation 
 let geo = null;                 // static/attack-geometry.mjs — country bounds, globe fit
 let header = null;              // PMTiles header — the zoom authority (§7.4)
 let pmtilesUrl = null;
-let themeRevision = 0;          // §7.6 async-reordering guard
-let pendingTheme = null;        // D44: theme requested while not READY
-let themeTheMapWasBuiltWith = null;
+let styleRevision = 0;          // §7.6 async-reordering guard for reloadStyle()
 let lastMapErrorLog = 0;
 
 // window.AttackMapCore state: settable in every lifecycle state, applied
@@ -80,10 +66,6 @@ function installSafeGlobals() {
     heatHits.clear();           // country counts are server numbers and stay
   };
 
-  // Documented no-op: the old dashboard still calls this D39 bridge, but the
-  // choropleth now follows the Pulse `countries` list (spec decision 9).
-  window.updateChoropleth = function () {};
-
   // §7.2: bounded queueing stub (keep-newest); swapped for the real
   // implementation after a successful map init. The contract stays dormant —
   // nothing calls window.restoreAttackToMap in 4.0.
@@ -103,9 +85,9 @@ installSafeGlobals();
 // keys stay the byte-identical "lat,lng" strings.
 // ---------------------------------------------------------------------------
 var circlesObject = {};        // key -> GeoJSON feature in the 'attackers' source
-var circleAttackData = {};     // key -> aggregated attacker data (popups)
+var circleAttackData = {};     // key -> aggregated attacker data
 var markersObject = {};        // key -> maplibregl.Marker
-var markerAttackData = {};     // key -> aggregated honeypot data (popups)
+var markerAttackData = {};     // key -> aggregated honeypot data
 
 // ---------------------------------------------------------------------------
 // Protocol colours (unchanged from 3.0.1)
@@ -740,17 +722,8 @@ function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLat
         .setLngLat([dstLatLng.lng, dstLatLng.lat])
         .addTo(map);
 
-    const popup = new maplibregl.Popup({
-        maxWidth: '400px',
-        offset: [0, -24],
-        className: 'modern-popup honeypot-popup'
-    });
-    installPopupClamp(popup);
-    marker.setPopup(popup);
-
-    // Popup content is (re)built on click, replacing the old refresh-on-click logic
+    // the page shows the sensor's card; the map only reports the click
     element.addEventListener('click', function () {
-        popup.setDOMContent(createHoneypotPopup(markerAttackData[key]));
         emit('sensor-click', { name: hiveName(tpot_hostname), lngLat: { lng: dstLatLng.lng, lat: dstLatLng.lat } });
     });
 
@@ -821,10 +794,10 @@ function rippleHive(key) {
 
 // ---------------------------------------------------------------------------
 // World-fit start view (maintainer decision 2026-09-01): on load and — while
-// the user has not touched the map — on every resize (window, fullscreen,
-// bottom-panel drag) the camera fits the continents band 58°S-75°N into the
-// VISIBLE map area (the bottom panel overlays the container). minZoom stays
-// 1: zooming out below the fit remains possible, the fit never goes below 1.
+// the user has not touched the map — on every resize the camera fits the
+// continents band 58°S-75°N into the map container minus the UI padding
+// (setPadding). minZoom stays 1: zooming out below the fit remains possible,
+// the fit never goes below 1.
 // ---------------------------------------------------------------------------
 const WORLD_FIT_LAT_N = 75;    // North Cape/Iceland; northern Greenland may overshoot
 const WORLD_FIT_LAT_S = -58;   // Cape Horn; Antarctica stays out
@@ -848,44 +821,12 @@ function worldFitCamera(visW, visH) {
     return { zoom, center: [0, latMid] };
 }
 
-/** The bottom panel is position:fixed and would overlay the map's lower
- *  part. MapLibre constrains the camera to the ±85° Mercator square over
- *  the FULL container (zoom floor log2(height/512), centre pinning), so a
- *  panel-covered container makes the world fit impossible — the map
- *  container must END at the panel's top edge instead. Kept in sync here
- *  (initial + ResizeObserver on the panel). */
-function syncMapViewportToPanel() {
-    const mc = document.querySelector('.map-container');
-    const panel = document.getElementById('bottom-panel');
-    if (!mc || !panel) return;
-    const ph = Math.max(0, Math.round(panel.getBoundingClientRect().height));
-    const target = `calc(100% - ${ph}px)`;
-    if (mc.style.height !== target) {
-        mc.style.height = target;
-        if (map) map.resize();   // fires 'resize' -> scheduleWorldFit
-    }
-}
-
-/** Visible map area: the #map container minus the overlaying bottom panel.
- *  (After syncMapViewportToPanel the overlap is normally 0; kept generic.) */
+/** The map container's size; the UI panels over it come in as cameraPadding. */
 function visibleMapArea() {
     const container = document.getElementById('map');
     if (!container) return null;
-    const cRect = container.getBoundingClientRect();
-    let bottom = cRect.bottom;
-    const panel = document.getElementById('bottom-panel');
-    if (panel) {
-        const pr = panel.getBoundingClientRect();
-        if (pr.height > 0 && pr.top > cRect.top && pr.top < bottom) bottom = pr.top;
-    }
-    return { w: cRect.width, h: bottom - cRect.top, overlap: cRect.bottom - bottom };
-}
-
-// The map's transform padding: the UI's padding plus the bottom-panel overlap.
-// MapLibre keeps it between moves and adds it to any fitBounds padding.
-function effectivePadding(vis) {
-    const p = cameraPadding;
-    return { top: p.top, right: p.right, bottom: p.bottom + (vis ? vis.overlap : 0), left: p.left };
+    const rect = container.getBoundingClientRect();
+    return { w: rect.width, h: rect.height };
 }
 
 function applyWorldFit() {
@@ -900,7 +841,7 @@ function applyWorldFit() {
     map.setMinZoom(Math.max(header ? header.minZoom : 0, Math.min(1, cam.zoom)));
     // the padding centres the fit in the uncovered part of the container;
     // easeTo(duration 0) is a jump that carries no originalEvent (never disarms)
-    map.easeTo({ center: cam.center, zoom: cam.zoom, padding: effectivePadding(vis), duration: 0 });
+    map.easeTo({ center: cam.center, zoom: cam.zoom, padding: { ...cameraPadding }, duration: 0 });
 }
 
 const cameraDuration = () => (reducedMotionOn() ? 0 : 900);
@@ -912,10 +853,10 @@ function cameraDistance() {
 }
 
 function syncCameraPadding() {
-    const padding = effectivePadding(visibleMapArea());
+    const padding = cameraPadding;
     const now = map.getPadding();
     if (['top', 'right', 'bottom', 'left'].some((side) => now[side] !== padding[side])) {
-        map.easeTo({ padding: padding, duration: 0 });
+        map.easeTo({ padding: { ...padding }, duration: 0 });
     }
 }
 
@@ -984,18 +925,17 @@ function scheduleWorldFit() {
 }
 
 // ---------------------------------------------------------------------------
-// Popups (DOM builders unchanged from 3.0.1)
+// The popup clamp (for AttackMapCore.openPopup)
 // ---------------------------------------------------------------------------
 
-// Keep an open popup fully inside the visible map area (maintainer decision
-// 2026-09-01): the map does NOT auto-pan (unlike Leaflet in 3.0.1) and a
-// popup must never run under the header/feed/side panel — .map-container
-// clips at overflow:hidden. MapLibre's dynamic anchor only flips sides and
-// never clamps, so the popup BODY is shifted by a pixel offset into the
-// container (the wrapper keeps MapLibre's own anchor transform); the tip is
-// hidden via .popup-clamped whenever a shift was needed, because it would
-// point nowhere. A dynamic max-height makes the content scroll internally,
-// so the popup always fits even when the map area is very low.
+// Keep an open popup fully inside the map area (maintainer decision
+// 2026-09-01): the map does NOT auto-pan and .map-container clips at
+// overflow:hidden. MapLibre's dynamic anchor only flips sides and never
+// clamps, so the popup BODY is shifted by a pixel offset into the container
+// (the wrapper keeps MapLibre's own anchor transform); the tip is hidden via
+// .popup-clamped whenever a shift was needed, because it would point nowhere.
+// A dynamic max-height makes the content scroll internally, so the popup
+// always fits even when the map area is very low.
 function installPopupClamp(popup) {
     let dx = 0, dy = 0;   // currently applied body shift
     const clampOnce = () => {
@@ -1003,17 +943,8 @@ function installPopupClamp(popup) {
         if (!el || !map) return;
         const content = el.querySelector('.maplibregl-popup-content');
         if (!content) return;
-        const container = map.getContainer();
         const margin = 8;
-        // the clamp target is the VISIBLE map area: the map container runs on
-        // under the (resizable) bottom panel, which overlays its lower part —
-        // clamping against the raw container would leave popups under the feed
-        const cRect = { ...container.getBoundingClientRect().toJSON() };
-        const panel = document.getElementById('bottom-panel');
-        if (panel) {
-            const pr = panel.getBoundingClientRect();
-            if (pr.height > 0 && pr.top > cRect.top && pr.top < cRect.bottom) cRect.bottom = pr.top;
-        }
+        const cRect = map.getContainer().getBoundingClientRect();
         content.style.maxHeight = Math.max(120, (cRect.bottom - cRect.top) - 3 * margin) + 'px';
         const pRect = content.getBoundingClientRect();
         // natural (unshifted) position: subtract the shift already applied,
@@ -1034,445 +965,19 @@ function installPopupClamp(popup) {
     // re-evaluation) shares the same events and may land after the first
     // pass — the second pass converges on the settled position
     const clamp = () => { clampOnce(); requestAnimationFrame(clampOnce); };
-    // re-clamp when the bottom panel is resized (it overlays the map, so the
-    // map itself fires no resize event for it)
-    const panelObserver = (typeof ResizeObserver !== 'undefined')
-        ? new ResizeObserver(() => clamp()) : null;
     popup.on('open', () => {
         dx = 0; dy = 0;
         clamp();
         if (map) { map.on('move', clamp); map.on('resize', clamp); }
-        const panel = document.getElementById('bottom-panel');
-        if (panelObserver && panel) panelObserver.observe(panel);
     });
     popup.on('close', () => {
         if (map) { map.off('move', clamp); map.off('resize', clamp); }
-        if (panelObserver) panelObserver.disconnect();
-    });
-}
-
-// Helper function to format reputation with line breaks for multi-word values
-function formatReputation(reputation) {
-    if (!reputation) return 'Unknown';
-
-    // Add line break if the value contains multiple words (space separated)
-    const words = reputation.trim().split(/\s+/);
-    if (words.length > 1) {
-        return words.join('<br>');
-    }
-
-    return reputation;
-}
-
-// Modern popup creation functions
-function createAttackerPopup(attackerData) {
-    // Validate attackerData structure
-    if (!attackerData || typeof attackerData !== 'object') {
-        console.error('[ERROR] Invalid attackerData:', attackerData);
-        const errorDiv = document.createElement('div');
-        errorDiv.className = 'popup-content';
-        const errorRow = document.createElement('div');
-        errorRow.className = 'info-row';
-        errorRow.textContent = 'Error: Invalid data';
-        errorDiv.appendChild(errorRow);
-        return errorDiv;
-    }
-
-    // Ensure required fields exist with defaults
-    if (!attackerData.firstSeen) attackerData.firstSeen = new Date();
-    if (!attackerData.lastSeen) attackerData.lastSeen = new Date();
-    if (!attackerData.attacks) attackerData.attacks = [];
-    if (!attackerData.ips) attackerData.ips = {};
-    if (!attackerData.country) attackerData.country = 'Unknown';
-    if (!attackerData.iso_code) attackerData.iso_code = 'XX';
-
-    const now = new Date();
-    const firstSeenAgo = formatTimeAgo(attackerData.firstSeen);
-    const lastSeenAgo = formatTimeAgo(attackerData.lastSeen);
-
-    // Get list of unique IPs at this location
-    const ips = Object.keys(attackerData.ips);
-    const totalAttacks = attackerData.attacks.length;
-
-    // Get protocol stats from all attacks
-    const protocolCounts = {};
-    attackerData.attacks.forEach(attack => {
-        protocolCounts[attack.protocol] = (protocolCounts[attack.protocol] || 0) + 1;
-    });
-
-    const topProtocol = Object.keys(protocolCounts).reduce((a, b) =>
-        protocolCounts[a] > protocolCounts[b] ? a : b, 'N/A');
-
-    const container = document.createElement('div');
-
-    // Header
-    const header = document.createElement('div');
-    header.className = 'popup-header';
-
-    const flagImg = document.createElement('img');
-    flagImg.src = `static/flags/${attackerData.iso_code}.svg`;
-    flagImg.width = 64;
-    flagImg.height = 44;
-    flagImg.className = 'flag-icon';
-    header.appendChild(flagImg);
-
-    const titleDiv = document.createElement('div');
-    titleDiv.className = 'popup-title';
-
-    const h4 = document.createElement('h4');
-
-    const subtitle = document.createElement('span');
-    subtitle.className = 'popup-subtitle';
-    subtitle.textContent = attackerData.country;
-
-    titleDiv.appendChild(h4);
-    titleDiv.appendChild(subtitle);
-    header.appendChild(titleDiv);
-    container.appendChild(header);
-
-    const content = document.createElement('div');
-    content.className = 'popup-content';
-    container.appendChild(content);
-
-    // Helper to create info row
-    function createInfoRow(label, value, valueClass = '') {
-        const row = document.createElement('div');
-        row.className = 'info-row';
-
-        const labelSpan = document.createElement('span');
-        labelSpan.className = 'info-label';
-        labelSpan.textContent = label;
-
-        const valueSpan = document.createElement('span');
-        valueSpan.className = 'info-value ' + valueClass;
-
-        if (value instanceof Node) {
-            valueSpan.appendChild(value);
-        } else {
-            valueSpan.textContent = value;
-        }
-
-        row.appendChild(labelSpan);
-        row.appendChild(valueSpan);
-        return row;
-    }
-
-    if (ips.length === 1) {
-        // Single IP
-        h4.textContent = 'Attacker Source';
-        const ipData = attackerData.ips[ips[0]];
-
-        if (!ipData) {
-             console.error('[ERROR] IP data is missing for:', ips[0]);
-             const err = document.createElement('div');
-             err.className = 'info-row';
-             err.textContent = 'Error: IP data corrupted';
-             content.appendChild(err);
-             return container;
-        }
-
-        // Defaults
-        if (!ipData.src_ip) ipData.src_ip = ips[0] || 'Unknown';
-        if (ipData.ip_rep === undefined || ipData.ip_rep === null) ipData.ip_rep = 'Unknown';
-
-        content.appendChild(createInfoRow('Source IP:', ipData.src_ip));
-
-        // Handle reputation with safe line breaks
-        const repFragment = document.createDocumentFragment();
-        const words = (ipData.ip_rep || 'Unknown').trim().split(/\s+/);
-        words.forEach((word, index) => {
-            if (index > 0) repFragment.appendChild(document.createElement('br'));
-            repFragment.appendChild(document.createTextNode(word));
-        });
-        content.appendChild(createInfoRow('Reputation:', repFragment, getReputationClass(ipData.ip_rep)));
-
-        content.appendChild(createInfoRow('Total Attacks:', ipData.attacks.length));
-
-        // Protocol Badge
-        const protoRow = document.createElement('div');
-        protoRow.className = 'info-row';
-        const protoLabel = document.createElement('span');
-        protoLabel.className = 'info-label';
-        protoLabel.textContent = 'Top Protocol:';
-        const protoBadge = document.createElement('span');
-        protoBadge.className = `protocol-badge protocol-${topProtocol.toLowerCase()}`;
-        protoBadge.textContent = topProtocol;
-        protoRow.appendChild(protoLabel);
-        protoRow.appendChild(protoBadge);
-        content.appendChild(protoRow);
-
-        content.appendChild(createInfoRow('First Seen:', formatTimeAgo(ipData.firstSeen || new Date())));
-        content.appendChild(createInfoRow('Last Seen:', formatTimeAgo(ipData.lastSeen || new Date())));
-
-    } else {
-        // Multiple IPs
-        h4.textContent = 'Multiple Attackers';
-
-        const sortedIps = ips.map(ip => {
-            const ipData = attackerData.ips[ip];
-            if (!ipData || !ipData.attacks) return { ip: ip, attackCount: 0 };
-            return { ip: ip, attackCount: ipData.attacks.length };
-        }).sort((a, b) => b.attackCount - a.attackCount);
-
-        const topIps = sortedIps.slice(0, 3);
-
-        content.appendChild(createInfoRow('Total IPs:', ips.length));
-        content.appendChild(createInfoRow('Total Attacks:', totalAttacks));
-
-        // Protocol Badge
-        const protoRow = document.createElement('div');
-        protoRow.className = 'info-row';
-        const protoLabel = document.createElement('span');
-        protoLabel.className = 'info-label';
-        protoLabel.textContent = 'Top Protocol:';
-        const protoBadge = document.createElement('span');
-        protoBadge.className = `protocol-badge protocol-${topProtocol.toLowerCase()}`;
-        protoBadge.textContent = topProtocol;
-        protoRow.appendChild(protoLabel);
-        protoRow.appendChild(protoBadge);
-        content.appendChild(protoRow);
-
-        // Top Source IPs Section
-        const section = document.createElement('div');
-        section.className = 'info-section';
-        const sectionLabel = document.createElement('span');
-        sectionLabel.className = 'section-label';
-        sectionLabel.textContent = 'Top Source IPs:';
-        section.appendChild(sectionLabel);
-
-        topIps.forEach(ipInfo => {
-            const detail = document.createElement('div');
-            detail.className = 'ip-detail';
-            const ipAddr = document.createElement('span');
-            ipAddr.className = 'ip-address';
-            ipAddr.textContent = ipInfo.ip;
-            const ipCount = document.createElement('span');
-            ipCount.className = 'ip-count';
-            ipCount.textContent = `${ipInfo.attackCount} attacks`;
-            detail.appendChild(ipAddr);
-            detail.appendChild(ipCount);
-            section.appendChild(detail);
-        });
-
-        if (ips.length > 3) {
-            const more = document.createElement('div');
-            more.className = 'ip-detail more-ips';
-            more.textContent = `... and ${ips.length - 3} more`;
-            section.appendChild(more);
-        }
-        content.appendChild(section);
-
-        content.appendChild(createInfoRow('First Seen:', firstSeenAgo));
-        content.appendChild(createInfoRow('Last Seen:', lastSeenAgo));
-    }
-
-    return container;
-}
-
-function createHoneypotPopup(honeypotData) {
-    const now = new Date();
-    const lastUpdateAgo = formatTimeAgo(honeypotData.lastUpdate);
-
-    // Get top 3 protocols
-    const sortedProtocols = Object.entries(honeypotData.protocolStats)
-        .sort(([,a], [,b]) => b - a)
-        .slice(0, 3);
-
-    const container = document.createElement('div');
-
-    // Header
-    const header = document.createElement('div');
-    header.className = 'popup-header';
-
-    const flagImg = document.createElement('img');
-    flagImg.src = `static/flags/${honeypotData.iso_code}.svg`;
-    flagImg.width = 64;
-    flagImg.height = 44;
-    flagImg.className = 'flag-icon';
-    header.appendChild(flagImg);
-
-    const titleDiv = document.createElement('div');
-    titleDiv.className = 'popup-title';
-
-    const h4 = document.createElement('h4');
-    h4.textContent = 'T-Pot Honeypot';
-
-    const subtitle = document.createElement('span');
-    subtitle.className = 'popup-subtitle';
-    subtitle.textContent = honeypotData.country;
-
-    titleDiv.appendChild(h4);
-    titleDiv.appendChild(subtitle);
-    header.appendChild(titleDiv);
-    container.appendChild(header);
-
-    const content = document.createElement('div');
-    content.className = 'popup-content';
-    container.appendChild(content);
-
-    // Helper to create info row
-    function createInfoRow(label, value) {
-        const row = document.createElement('div');
-        row.className = 'info-row';
-
-        const labelSpan = document.createElement('span');
-        labelSpan.className = 'info-label';
-        labelSpan.textContent = label;
-
-        const valueSpan = document.createElement('span');
-        valueSpan.className = 'info-value';
-        valueSpan.textContent = value;
-
-        row.appendChild(labelSpan);
-        row.appendChild(valueSpan);
-        return row;
-    }
-
-    content.appendChild(createInfoRow('Hostname:', honeypotData.hostname));
-    content.appendChild(createInfoRow('IP Address:', honeypotData.dst_ip));
-    content.appendChild(createInfoRow('Total Attacks:', honeypotData.totalAttacks));
-    content.appendChild(createInfoRow('Unique Attackers:', honeypotData.uniqueAttackers.size));
-
-    if (sortedProtocols.length > 0) {
-        const section = document.createElement('div');
-        section.className = 'info-section';
-        const sectionLabel = document.createElement('span');
-        sectionLabel.className = 'section-label';
-        sectionLabel.textContent = 'Top Protocols:';
-        section.appendChild(sectionLabel);
-
-        sortedProtocols.forEach(([protocol, count]) => {
-            const stat = document.createElement('div');
-            stat.className = 'protocol-stat';
-
-            const badge = document.createElement('span');
-            badge.className = `protocol-badge protocol-${protocol.toLowerCase()}`;
-            badge.textContent = protocol;
-
-            const countSpan = document.createElement('span');
-            countSpan.className = 'protocol-count';
-            countSpan.textContent = count;
-
-            stat.appendChild(badge);
-            stat.appendChild(countSpan);
-            section.appendChild(stat);
-        });
-        content.appendChild(section);
-    }
-
-    content.appendChild(createInfoRow('Last Update:', lastUpdateAgo));
-
-    return container;
-}
-
-function formatTimeAgo(date) {
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    return `${diffDays}d ago`;
-}
-
-function getReputationClass(reputation) {
-    if (reputation === 'MALICIOUS') return 'reputation-malicious';
-    if (reputation === 'SUSPICIOUS') return 'reputation-suspicious';
-    return 'reputation-clean';
-}
-
-// ---------------------------------------------------------------------------
-// Stats (unchanged from 3.0.1)
-// ---------------------------------------------------------------------------
-function handleStats(msg) {
-    const last = ["last_1m", "last_1h", "last_24h"];
-
-    // Check if message contains any stats data
-    const hasData = last.some(key => msg[key] !== undefined && msg[key] !== null);
-
-    if (!hasData) {
-        // If message is empty (backend failed to fetch stats), just return
-        // We don't want to spam the console with warnings every 10 seconds
-        console.log('[WARNING] Stats message contains no valid data:', msg);
-        return;
-    }
-
-    // Valid data received - update timestamp for connection status
-    window.lastValidDataTime = Date.now();
-
-    last.forEach(function(i) {
-        const element = document.getElementById(i);
-        if (element) {
-            const oldValue = element.textContent;
-            const newValue = msg[i];
-
-            // Check if newValue exists and is not undefined
-            if (newValue !== undefined && newValue !== null) {
-                // Only animate if value actually changed
-                if (oldValue !== newValue.toString()) {
-                    element.textContent = newValue;
-                    element.setAttribute('data-updated', 'true');
-
-                    // Remove animation class after animation completes
-                    setTimeout(() => {
-                        element.removeAttribute('data-updated');
-                    }, 600);
-                }
-            } else {
-                console.warn('[WARNING] Stats value is undefined for:', i, 'in message:', msg);
-            }
-        }
     });
 }
 
 // ---------------------------------------------------------------------------
-// Traffic pipeline: dashboard always, map work through the D34 lifecycle
+// Traffic pipeline: map work through the D34 lifecycle
 // ---------------------------------------------------------------------------
-
-// Dashboard state updates on EVERY Traffic event, in every lifecycle state (D29).
-// Calls are optional-chained as defense in depth (D43) — the dashboard object
-// provably exists before the socket connects (synchronous instantiation +
-// deferred document order + DOMContentLoaded).
-function updateDashboardState(msg) {
-    const attackData = {
-        ip: msg.src_ip,
-        source_ip: msg.src_ip,
-        src_ip: msg.src_ip,
-        ip_rep: msg.ip_rep,
-        tpot_hostname: msg.tpot_hostname,
-        color: msg.color,
-        country: msg.country,
-        country_code: msg.iso_code,
-        iso_code: msg.iso_code,
-        protocol: msg.protocol,
-        honeypot: msg.honeypot, // Use honeypot field from message, not tpot_hostname
-        port: msg.dst_port,
-        dst_port: msg.dst_port,
-        destination_ip: msg.dst_ip,
-        destination_port: msg.dst_port,
-        // Add honeypot location data for proper flag restoration
-        dst_country_name: msg.dst_country_name,
-        dst_iso_code: msg.dst_iso_code,
-        destination_country: msg.dst_country_name,  // Alternative field name
-        destination_country_code: msg.dst_iso_code, // Alternative field name
-        // Add coordinate data for map restoration
-        source_lat: msg.src_lat,
-        source_lng: msg.src_long,
-        destination_lat: msg.dst_lat,
-        destination_lng: msg.dst_long,
-        timestamp: Date.now(),
-        event_time: msg.event_time
-    };
-
-    // Send to live feed
-    window.attackMapDashboard?.addAttackEvent(attackData);
-
-    // Send to honeypot performance tracking
-    window.attackMapDashboard?.processAttackForDashboard(attackData);
-}
 
 // Canonical AttackEvent (§9.2): geographic endpoints + metadata, no shape data.
 // The arc colour comes from the protocol family only, never from msg.color.
@@ -1625,25 +1130,6 @@ function renderMapTraffic(msg) {
     // last 50) can show, hide or recolour this dot
     if (dotFamily(srcKey) !== familyBefore) syncAttackersSource();
 }
-
-const messageHandlers = {
-  Traffic: (msg) => {
-    // Valid data received - update timestamp for connection status
-    window.lastValidDataTime = Date.now();
-
-    // Dashboard state ALWAYS updates, in every lifecycle state (D29/D34)
-    updateDashboardState(msg);
-    AttackMapCore.traffic(msg);
-  },
-  Stats: (msg) => {
-    handleStats(msg);
-  },
-  // the choropleth follows the 24 h Pulse; Plan C moves this into the UI for
-  // the selected range
-  Pulse: (msg) => {
-    if (msg && msg.range === '24h') setCountryCounts(msg.countries);
-  },
-};
 
 // ---------------------------------------------------------------------------
 // window.AttackMapCore — the map's API for the UI (Plan C). Defined before
@@ -1964,7 +1450,7 @@ function restoreMarkerData(restoredMsg, srcLatLng, dstLatLng, originalEvent) {
 }
 
 // ---------------------------------------------------------------------------
-// Style loading and theme switching (§7.3, §7.6, D44)
+// Style loading and the full style reload (§7.3, §7.6)
 // ---------------------------------------------------------------------------
 async function loadStyle(theme, hdr, url) {
     const res = await fetch(`static/styles/${theme}.json`, { cache: 'no-cache' });
@@ -1992,17 +1478,18 @@ async function loadHoneycomb() {
     }
 }
 
-async function updateMapTheme(theme) {
-    if (mapLifecycle !== 'READY') {   // D44: INITIALIZING -> remember; FAILED -> no map work.
-        pendingTheme = theme;         // The dashboard's own theming is pure CSS and
-        return;                       // continues regardless.
-    }
-    const revision = ++themeRevision;
-    const style = await loadStyle(theme, header, pmtilesUrl);
-    if (revision !== themeRevision) return;   // a newer request superseded this one
-    themeTheMapWasBuiltWith = theme;
-    map.setStyle(style, { diff: true });
+// Rebuilds the style in full; the custom pieces come back through
+// style.load -> reAddCustomLayers. Test hook window.__reloadStyle: resolves
+// true once setStyle was called, false when not READY or superseded.
+async function reloadStyle() {
+    if (mapLifecycle !== 'READY') return false;
+    const revision = ++styleRevision;
+    const style = await loadStyle('dark', header, pmtilesUrl);
+    if (revision !== styleRevision || mapLifecycle !== 'READY') return false;
+    map.setStyle(style, { diff: false });
+    return true;
 }
+window.__reloadStyle = reloadStyle;
 
 // Re-adds custom sources/layers after any style (re)load. Guards are per
 // object (a reload can leave partial state); feature-state is ALWAYS
@@ -2045,9 +1532,9 @@ function showMapFailure(title, hint) {
         map = null;
     }
     mapLifecycle = 'FAILED';
-    startupTrafficQueue.length = 0;   // one log line; dashboard and WebSocket continue
+    startupTrafficQueue.length = 0;   // one log line; the page and its socket continue
     pendingRestored.length = 0;       // §7.2
-    console.log('[MAP-FAILURE] Map disabled; data channel and dashboard continue.');
+    console.log('[MAP-FAILURE] Map disabled; the data channel and the page continue.');
     // a GPU error can reach here twice (map 'error' and the load promise)
     if (firstFailure) emit('failed', { title: title, detail: hint || '' });
 }
@@ -2114,11 +1601,10 @@ async function initMap() {
         return;
     }
 
-    const startupTheme = document.documentElement.getAttribute('data-theme') || 'dark';
     let style, honeycomb;
     try {
         [style, honeycomb] = await Promise.all([
-            loadStyle(startupTheme, header, pmtilesUrl),
+            loadStyle('dark', header, pmtilesUrl),
             loadHoneycomb()
         ]);
     } catch (e) {
@@ -2126,10 +1612,8 @@ async function initMap() {
         return;
     }
 
-    // world-fit start view: end the map container at the panel top, then
-    // compute the camera from the DOM geometry BEFORE construction so the
-    // first paint already shows all continents
-    syncMapViewportToPanel();
+    // world-fit start view: the camera comes from the DOM geometry BEFORE
+    // construction, so the first paint already shows all continents
     const initialVis = visibleMapArea();
     const initialCam = (initialVis && initialVis.w >= 50 && initialVis.h >= 50)
         ? worldFitCamera(initialVis.w, initialVis.h)
@@ -2153,7 +1637,6 @@ async function initMap() {
         return;
     }
     window.map = map;   // D37: the ONE successful assignment
-    themeTheMapWasBuiltWith = startupTheme;
 
     // Synchronous on purpose: MapLibre only waits for images added inside the
     // handler. Fires again after every style reload that drops the image.
@@ -2164,10 +1647,8 @@ async function initMap() {
     });
     map.on('error', handleMapError);
     map.touchZoomRotate.disableRotation();
-    map.addControl(new maplibregl.FullscreenControl());
 
-    // world-fit: apply the panel-overlap offset the constructor cannot take,
-    // then keep re-fitting on resizes until the first USER gesture (only
+    // world-fit: apply the UI padding the constructor cannot take, then keep re-fitting on resizes until the first USER gesture (only
     // user-initiated moves carry an originalEvent; app/test jumpTo does not)
     applyWorldFit();
     map.on('movestart', (e) => { if (e.originalEvent) autoWorldView = false; });
@@ -2178,15 +1659,6 @@ async function initMap() {
             () => { autoWorldView = false; }, { passive: true });
     }
     map.on('resize', scheduleWorldFit);
-    if (typeof ResizeObserver !== 'undefined') {
-        const bottomPanel = document.getElementById('bottom-panel');
-        if (bottomPanel) {
-            new ResizeObserver(() => {
-                syncMapViewportToPanel();   // map.resize() -> 'resize' -> refit
-                scheduleWorldFit();
-            }).observe(bottomPanel);
-        }
-    }
     window.__worldFit = {   // diagnostic/test hook (like __choropleth)
         camera: worldFitCamera,
         apply: applyWorldFit,
@@ -2211,19 +1683,6 @@ async function initMap() {
     map.on('style.load', reAddCustomLayers);
     map.on('click', onMapClick);   // AttackMapCore source-click / country-click
 
-    // Attacker popups (old UI, until Plan C): built on click
-    map.on('click', 'attackers-layer', (e) => {
-        const feature = e.features && e.features[0];
-        if (!feature) return;
-        const key = feature.properties.key;
-        const data = circleAttackData[key];
-        if (!data) return;
-        const popup = new maplibregl.Popup({ maxWidth: '350px', className: 'modern-popup attacker-popup' })
-            .setLngLat(feature.geometry.coordinates)
-            .setDOMContent(createAttackerPopup(data));
-        installPopupClamp(popup);   // 'open' fires on addTo
-        popup.addTo(map);
-    });
     map.on('mouseenter', 'attackers-layer', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'attackers-layer', () => { map.getCanvas().style.cursor = ''; });
 
@@ -2276,11 +1735,6 @@ async function initMap() {
 
     selectSource(selectedSourceIp);   // a source selected before READY gets its ring now
 
-    // D44: apply a theme requested during INITIALIZING
-    const startTheme = pendingTheme ?? (document.documentElement.getAttribute('data-theme') || 'dark');
-    pendingTheme = null;
-    if (startTheme !== themeTheMapWasBuiltWith) updateMapTheme(startTheme);
-
     // a ready listener may call focusCountry at once, so wait for the
     // geometry (a cache hit: MapLibre already loaded the same URL)
     await Promise.race([countriesLoaded, new Promise((resolve) => setTimeout(resolve, 5000))]);
@@ -2291,231 +1745,17 @@ async function initMap() {
 }
 
 // ---------------------------------------------------------------------------
-// Startup domain 1: the data channel (D29 — independent of the map)
+// Tab visibility: no burst of buffered arcs when the tab comes back
 // ---------------------------------------------------------------------------
-function startDataChannel() {
-    document.addEventListener('DOMContentLoaded', function () {
-        connectWebSocket();
-    });
-}
-
-// Enhanced WebSocket handling with dashboard integration
-function connectWebSocket() {
-  // Prevent multiple connection attempts
-  if (isReconnecting) {
-    console.log('[INFO] Connection attempt already in progress');
-    return;
-  }
-
-  // Close existing connection if it exists to prevent resource leaks
-  if (window.webSocket) {
-    try {
-        console.log('[INFO] Cleaning up existing WebSocket before reconnection');
-        window.webSocket.close();
-    } catch (e) {
-        console.log('[WARN] Error closing existing WebSocket:', e);
-    }
-  }
-
-  isReconnecting = true;
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const WS_HOST = protocol + '//' + window.location.host + '/websocket';
-
-  // Update status to connecting when attempting connection
-  window.attackMapDashboard?.updateConnectionStatus('connecting');
-
-  // Make WebSocket globally accessible for dashboard monitoring
-  window.webSocket = webSocket = new WebSocket(WS_HOST);
-
-  webSocket.onopen = function () {
-    // Reset reconnection tracking
-    isReconnecting = false;
-    reconnectAttempts = 0;
-
-    // Reset last message time to prevent immediate timeout on reconnection
-    window.lastWebSocketMessageTime = Date.now();
-    window.lastValidDataTime = Date.now(); // Reset valid data timer
-
-    // Set global connection flag immediately
-    window.webSocketConnected = true;
-
-    // Start heartbeat to monitor connection health
-    startHeartbeat();
-
-    // D43: the dashboard object provably exists before the socket connects
-    // (synchronous instantiation, deferred document order, DOMContentLoaded) —
-    // the 3.0.1 updateStatusWithRetry polling loop is deleted.
-    window.attackMapDashboard?.updateConnectionStatus('connected');
-    console.log('[*] WebSocket connection established.');
-  };
-
-  webSocket.onclose = function (event) {
-     // Stop heartbeat when connection closes
-     stopHeartbeat();
-
-     // Clear the WebSocket connected flag
-     window.webSocketConnected = false;
-
-     var reason = "Unknown error reason?";
-     if (event.code == 1000)     reason = "[ ] Endpoint terminating connection: Normal closure";
-     else if(event.code == 1001) reason = "[ ] Endpoint terminating connection: Endpoint is \"going away\"";
-     else if(event.code == 1002) reason = "[ ] Endpoint terminating connection: Protocol error";
-     else if(event.code == 1003) reason = "[ ] Endpoint terminating connection: Unknown data";
-     else if(event.code == 1004) reason = "[ ] Endpoint terminating connection: Reserved";
-     else if(event.code == 1005) reason = "[ ] Endpoint terminating connection: No status code";
-     else if(event.code == 1006) reason = "[ ] Endpoint terminating connection: Connection closed abnormally";
-     else if(event.code == 1007) reason = "[ ] Endpoint terminating connection: Message was not consistent with the type of the message";
-     else if(event.code == 1008) reason = "[ ] Endpoint terminating connection: Message \"violates policy\"";
-     else if(event.code == 1009) reason = "[ ] Endpoint terminating connection: Message is too big";
-     else if(event.code == 1010) reason = "[ ] Endpoint terminating connection: Client failed to negotiate ("+event.reason+")";
-     else if(event.code == 1011) reason = "[ ] Endpoint terminating connection: Server encountered an unexpected condition";
-     else if(event.code == 1015) reason = "[ ] Endpoint terminating connection: Connection closed due TLS handshake failure";
-     else reason = "[ ] Endpoint terminating connection; Unknown reason";
-
-     // Update dashboard connection status
-     window.attackMapDashboard?.updateConnectionStatus('disconnected');
-
-     console.log(reason);
-
-     // Always attempt to reconnect if not a clean closure (or even if it is, depending on requirements, but usually 1000 is manual)
-     // User requirement: "Every 60 seconds a reconnection attempt should be made"
-     if (event.code !== 1000) {
-       const delay = reconnectDelay;
-       console.log(`[INFO] Connection lost. Attempting reconnection in ${delay}ms`);
-
-       setTimeout(() => {
-         reconnectAttempts++;
-         isReconnecting = false; // Reset flag to allow new connection attempt
-         connectWebSocket();
-       }, delay);
-     } else {
-       isReconnecting = false;
-       console.log('[INFO] Connection closed normally. No auto-reconnect.');
-     }
-  };
-
-  webSocket.onerror = function (error) {
-    console.log('[ERROR] WebSocket error:', error);
-    // Stop heartbeat on error
-    stopHeartbeat();
-    // Update status to disconnected on error
-    window.attackMapDashboard?.updateConnectionStatus('disconnected');
-  };
-
-  webSocket.onmessage = function (e) {
-    try {
-      // Update last message time for connection health monitoring
-      window.lastWebSocketMessageTime = Date.now();
-
-      var msg = JSON.parse(e.data);
-
-      if (msg.demo) markDemoData();   // D27
-
-      let handler = messageHandlers[msg.type];
-      if (handler) {
-        handler(msg);
-      } else {
-        console.warn('[WARNING] No handler found for message type:', msg.type);
-      }
-
-    } catch (error) {
-      console.error('[ERROR] Failed to parse WebSocket message:', error);
-      console.log('[ERROR] Raw message data:', e.data);
-    }
-  };
-}
-
-// Heartbeat functions to monitor connection health
-function startHeartbeat() {
-  stopHeartbeat(); // Clear any existing heartbeat
-
-  heartbeatInterval = setInterval(() => {
-    const now = Date.now();
-    const timeSinceLastMessage = now - window.lastWebSocketMessageTime;
-
-    // Log warning if no messages for extended time, but do NOT force close
-    // This allows for "Idle" state
-    if (timeSinceLastMessage > 60000) {
-      console.log('[INFO] No messages received for 1 minute. Connection state should be Idle.');
-    }
-  }, 30000); // Check every 30 seconds
-}
-
-function stopHeartbeat() {
-  if (heartbeatInterval) {
-    clearInterval(heartbeatInterval);
-    heartbeatInterval = null;
-  }
-}
-
-// DEMO DATA badge (D27): visible while incoming messages carry demo: true;
-// hides itself when no demo message has arrived for 15 s.
-let demoBadgeTimer = null;
-function markDemoData() {
-  const badge = document.getElementById('demo-badge');
-  if (!badge) return;
-  badge.hidden = false;
-  if (demoBadgeTimer) clearTimeout(demoBadgeTimer);
-  demoBadgeTimer = setTimeout(() => { badge.hidden = true; }, 15000);
-}
-
-// Enhanced function to check connection health
-function checkConnectionHealth() {
-  if (!webSocket || webSocket.readyState !== WebSocket.OPEN) {
-    console.log('[INFO] WebSocket not connected, attempting to reconnect...');
-    window.attackMapDashboard?.updateConnectionStatus('disconnected');
-    return false;
-  }
-
-  return true;
-}
-
-// ---------------------------------------------------------------------------
-// Theme observer and tab-visibility handling
-// ---------------------------------------------------------------------------
-document.addEventListener('DOMContentLoaded', function() {
-  const observer = new MutationObserver(function(mutations) {
-    mutations.forEach(function(mutation) {
-      if (mutation.type === 'attributes' && mutation.attributeName === 'data-theme') {
-        const newTheme = document.documentElement.getAttribute('data-theme');
-        updateMapTheme(newTheme);
-      }
-    });
-  });
-
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme']
-  });
-
-  // Add page visibility change handler
-  document.addEventListener('visibilitychange', function() {
+document.addEventListener('visibilitychange', function () {
     isPageVisible = !document.hidden;
-
-    if (isPageVisible) {
-      // Set waking up flag to suppress animation burst from buffered messages
-      isWakingUp = true;
-      setTimeout(() => {
-          isWakingUp = false;
-      }, 2000); // 2 second grace period
-
-      // Clean up any stuck animations from background throttling
-      if (renderer) renderer.clear();
-
-      // Check connection health and reconnect if needed
-      if (!checkConnectionHealth()) {
-          console.log('Connection lost while backgrounded, reconnecting...');
-          isReconnecting = false;
-          connectWebSocket();
-      }
-    } else {
-      // Page hidden - background operation mode
-    }
-  });
+    if (!isPageVisible) return;
+    isWakingUp = true;
+    setTimeout(() => { isWakingUp = false; }, 2000);   // grace period for buffered messages
+    if (renderer) renderer.clear();                     // arcs stuck by background throttling
 });
 
 // ---------------------------------------------------------------------------
-// Boot: data channel first, then the map — two independent domains (D29)
+// Boot: the map. The data channel lives in app.mjs (D29) and never waits for it.
 // ---------------------------------------------------------------------------
-startDataChannel();
 initMap();
