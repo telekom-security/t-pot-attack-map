@@ -14,6 +14,7 @@ const ATTRS = new Set([
 ]);
 const PREFIXED = /^(?:aria|data)-[a-z][a-z0-9-]*$/;
 const FLAG = /^static\/flags\/(?:[A-Z]{2}|XX)\.svg$/;
+const NO_FLAG = flagSrc(null);
 
 // icons drawn as a filled shape, and the viewBox of the ones not on a 16 grid (mock.js ICONS)
 const SOLID = new Set(['clock', 'pause', 'play', 'bolt', 'pin', 'hex', 'book']);
@@ -73,7 +74,12 @@ export function icon(name, className = '') {
 }
 
 export function flagImg(iso) {
-  return h('img', { className: 'flag', attrs: { src: flagSrc(iso), alt: '', width: 20, height: 15 } });
+  const img = h('img', { className: 'flag', attrs: { src: flagSrc(iso), alt: '', width: 20, height: 15 } });
+  // a valid code without a file (CQ, IC, GeoIP's AP ...) shows the neutral flag
+  img.addEventListener('error', () => {
+    if (img.getAttribute('src') !== NO_FLAG) img.setAttribute('src', NO_FLAG);
+  });
+  return img;
 }
 
 const portOf = (v) => {

@@ -12,7 +12,7 @@
         <!-- Integrity: python3 update_hashes.py (openssl dgst -sha384 -binary FILE | openssl base64 -A) -->
         <link rel="stylesheet" href="static/maplibre-gl.css" integrity="sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5hhckfuIiIUflLE">
         <link rel="stylesheet" href="static/map.css" integrity="sha384-yogZXgKOXHTEqzx2kT11KwABryiW8Ta2n/bBoowERJZojzpC/vIEUVtvzoxUxYQ9">
-        <link rel="stylesheet" href="static/app.css" integrity="sha384-KvajEFD7/QzmtVkS7mYqDIk6rD1NCjTnp+McKykxl4lWUXrls6YwtQ7m9NaQQe4q">
+        <link rel="stylesheet" href="static/app.css" integrity="sha384-Olligjm9BkzDcFMxTM/HBkhKd43mppUlrM57GCLbyRX/Edktxxwbd+p6Vj1zF4Ub">
 
         <!-- The module graph: map.js imports the map modules, app.mjs the UI modules.
              modulepreload warms and integrity-pins every one of them (HANDOFF-v2 §14.4). -->
@@ -31,8 +31,8 @@
         <link rel="modulepreload" href="static/ui/settings.mjs" integrity="sha384-RQWuQ9rcSQZxj4E55CXjYER6dre3/Sg23MKiVNnXWVL/sGbaGsRqAcu3c/iJCY+6">
         <link rel="modulepreload" href="static/ui/keys.mjs" integrity="sha384-qx4pWR6IvsF9bjg+0Y653GU8V5p+Ma6Bt7kmF9xgWOKXxtUjGS9ZBq0Cvmcv57Cj">
         <link rel="modulepreload" href="static/ui/pulse-view.mjs" integrity="sha384-j8T8zMxYomtnKSOuWfFcLHxfyfVc7zLqvJ1Oh5fVU7CLiJK7ZR7ZuI2gjsssjY6u">
-        <link rel="modulepreload" href="static/ui/charts.mjs" integrity="sha384-YxnLtTRGGmlb5YseslhgzLABKFo8DtIE0MNsHeg4zqeTQbyaQztrXV6RfTnOrB2N">
-        <link rel="modulepreload" href="static/ui/dom.mjs" integrity="sha384-gdj2jzbPvnkwBV/4llCE3ga35alTME77yQqffqLckiRVUrr2EP4REWu4YhLQavik">
+        <link rel="modulepreload" href="static/ui/charts.mjs" integrity="sha384-GqGc6Eoy3mCjLyz31Z/qVkALCNP2Wt1clNagQnCRyIBbGT/UqCFlnYhJV3afDMlj">
+        <link rel="modulepreload" href="static/ui/dom.mjs" integrity="sha384-V+w/Rq7IeUpI0un6xeycUF+cK3UUbStWxYzuvRPrA5O0DxwS1i3e4/9DWerZQSmp">
         <link rel="modulepreload" href="static/ui/socket.mjs" integrity="sha384-e355rkgynpB2P3CluQxiz73b6xlH+sYRsTfYoJq2mBNYG6IE4tnwLRW1yJUWo0QQ">
         <link rel="modulepreload" href="static/ui/menu.mjs" integrity="sha384-1jirKyPK/x8jD2MCOb2W03uQi1B+T9ZBWFkfNosw9QPlizVv10RbHtr2S5VvSu4U">
         <link rel="modulepreload" href="static/ui/header.mjs" integrity="sha384-a09yCIaPwVy2hnwQOgcbrvbmvuqzMgvQlsz8FbDb3KbfK48yYm9vuV5plet2GffY">
@@ -45,11 +45,15 @@
         <link rel="modulepreload" href="static/ui/chips.mjs" integrity="sha384-iUH5a4Q/7wiHw/Pr2mr9JpOr5FHaf/X6CLVGoPo9GVlaMHIy7cemzEqZmyndP1ai">
         <link rel="modulepreload" href="static/ui/popup.mjs" integrity="sha384-tG/Kv828cxh7YrczPVvtRagIV/sikfTtGoNU040yJuOOPFHz5T3sgYqM2z9Dqgsg">
         <link rel="modulepreload" href="static/ui/top-panel.mjs" integrity="sha384-p3PUxBLdSfPm4TYtq+07ws0ah8JdM32dbF4Gj/r5JFoVOhaG/whE7kWk24jo02hk">
-        <link rel="modulepreload" href="static/ui/card.mjs" integrity="sha384-/JVBKFy8Gfs+s1NQWluYqVvJCuwfjt6pSEz3iRu1LmfNksUYXTHtDbHU9b9L4zc8">
+        <link rel="modulepreload" href="static/ui/search.mjs" integrity="sha384-QBfgFH6DFoJVSBX1EOuvyumt/zs9hKQjzUbshNwjjHXT54ZRGg6420gn4JcwgPut">
+        <link rel="modulepreload" href="static/ui/drawer.mjs" integrity="sha384-MQuod+ile/Rdrcjq7dSfA8FKEY1bLfrXe/JpkhCZqfy8Gn3WH1kM+auz735N8c6e">
+        <link rel="modulepreload" href="static/ui/card.mjs" integrity="sha384-FmkQNG524Sips6D1LbfHmFlAoki/qg+OuD337qR9wkTvVsTtGPqqIAPurw1k9LV0">
     </head>
 
     <body class="app">
         <svg class="sprite" aria-hidden="true">
+            <!-- the fill of the drawer's honeypot series; a gradient in a hidden SVG would not paint -->
+            <defs><linearGradient id="series-fill" x1="0" y1="0" x2="0" y2="1"><stop class="stop-top" offset="0"/><stop class="stop-bottom" offset="1"/></linearGradient></defs>
             <symbol id="i-clock" viewBox="0 0 16 16"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2a5 5 0 1 1 0 10A5 5 0 0 1 8 3zm-1 1v4.4l3.3 2 1-1.6L9 7.6V4z"/></symbol>
             <symbol id="i-layers" viewBox="0 0 16 16"><path d="M8 1.8L1.5 5.2 8 8.6l6.5-3.4zM1.5 8.2L8 11.6l6.5-3.4M1.5 11.2L8 14.6l6.5-3.4"/></symbol>
             <symbol id="i-chevron" viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5"/></symbol>
@@ -170,12 +174,12 @@
                 <div class="top-body" id="top-body">
                     <div class="tabs" id="top-tabs" role="tablist" aria-label="Top lists"></div>
                     <div class="rank" id="top-rows" role="tabpanel"></div>
-                    <div class="panel-foot"><span id="top-updated"></span><a id="top-drawer" href="#" hidden>All in the analysis <span class="kbd">d</span></a></div>
+                    <div class="panel-foot"><span id="top-updated"></span><a id="top-drawer" href="#">All in the analysis <span class="kbd">d</span></a></div>
                 </div>
             </aside>
             <aside class="panel card card-panel" id="card" tabindex="-1" hidden>
                 <div class="panel-head">
-                    <button class="mini-button back" id="card-back" type="button" title="Back to the Top lists"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-left"/></svg>Top lists</button>
+                    <button class="mini-button back" id="card-back" type="button" title="Back to the Top lists"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-left"/></svg><span id="card-back-label">Top lists</span></button>
                     <span class="spacer"></span>
                     <button class="mini-button" id="card-close" type="button" title="Close (Esc)" aria-label="Close"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
@@ -195,8 +199,25 @@
             <div class="filterbar" id="filter-bar" role="group" aria-label="Active filters" hidden></div>
             <div class="toast" id="toast" role="status" hidden></div>
         </main>
+        <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
+            <div class="drawer-head">
+                <h2 class="title" id="drawer-title" tabindex="-1">Analysis<span class="visually-hidden"> &middot; </span><span class="range" id="drawer-range">last 24 hours</span></h2>
+                <span class="kbd" title="d opens and closes the analysis">d</span>
+                <button class="mini-button" id="drawer-close" type="button" title="Close (Esc)" aria-label="Close the analysis"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="searchrow">
+                <div class="search">
+                    <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input id="search" type="text" role="combobox" aria-label="Find an IP, country, port or honeypot" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Find an IP, country, port or honeypot">
+                    <span class="hint" aria-hidden="true"><span class="kbd">/</span></span>
+                    <ul class="search-results" id="search-results" role="listbox" aria-label="Results" hidden></ul>
+                </div>
+                <div class="chips" id="drawer-chips" role="group" aria-label="Attack families"></div>
+            </div>
+            <div class="drawer-body" id="drawer-body"></div>
+        </aside>
 
         <script src="static/map.js" defer integrity="sha384-FmjOwVJKxqF+YsK3/r9nMmjkvEhQmCdOKvmr0jio3g7B9QDT2NAxj/xtRYusfhcX"></script>
-        <script type="module" src="static/app.mjs" integrity="sha384-NnUIsffrIQEcgJ16xhv1XxL+UWSwSMwRIdZ3oK6oOpmVEJdZ0ioMCXr2mpkRoHZ6"></script>
+        <script type="module" src="static/app.mjs" integrity="sha384-mEcrPq3EW3SpmOIvSJhGkFM0ac3GkNMAO8MclOdSYM64Fxxgcdw1biYBKajZ+/do"></script>
     </body>
 </html>

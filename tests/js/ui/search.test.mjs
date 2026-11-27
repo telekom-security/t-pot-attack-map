@@ -51,6 +51,26 @@ test('names match honeypots and sensors, prefix first', () => {
   assert.deepEqual(search('honey', context({ types })).map((r) => r.value), ['Honeytrap', 'ADBHoney']);
 });
 
+test('names match every country regionName knows, not only the Pulse rows', () => {
+  assert.deepEqual(search('swed', context())[0], { kind: 'country', value: 'SE', label: 'Sweden', note: 'no attacks in the last 24 hours' });
+  assert.equal(search('kosovo', context())[0]?.value, 'XK');
+  for (const q of ['european', 'united nations', 'unknown region', 'pseudo', 'outlying oceania']) {
+    assert.equal(search(q, context()).some((r) => r.kind === 'country'), false, q);
+  }
+  // a Pulse row under another name keeps its count when the region name matches
+  const renamed = context({ countries: [{ iso: 'CZ', name: 'Czech Republic', count: 7 }] });
+  assert.deepEqual(search('czechia', renamed)[0], { kind: 'country', value: 'CZ', label: 'Czechia', note: '7 attacks' });
+  assert.equal(search('germ', { pulse: null })[0]?.kind, undefined);
+});
+
+test('deprecated region aliases (DD, UK, SU, YU, CS) never shadow the current code', () => {
+  const countries = (q) => search(q, context()).filter((r) => r.kind === 'country').map((r) => r.value);
+  assert.deepEqual(countries('germany'), ['DE']);
+  assert.deepEqual(countries('united kingdom'), ['GB']);
+  assert.deepEqual(countries('russia'), ['RU']);
+  assert.deepEqual(countries('serbia'), ['RS']);
+});
+
 test('at most eight results; empty and junk queries give none', () => {
   const countries = 'ABCDEFGHIJ'.split('').map((c, i) => ({ iso: `A${c}`, name: `Land ${c}`, count: 10 - i }));
   assert.equal(search('land', context({ countries })).length, 8);

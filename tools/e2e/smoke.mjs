@@ -692,6 +692,78 @@ check('U14. the camera keeps clear of the panel',
     after === '',
     JSON.stringify({ ...r, after }));
 }
+{
+  // U18: the drawer over the live map; Escape walks back popup -> card -> drawer
+  const ui = () => page.evaluate(() => ({
+    drawer: !(document.getElementById('drawer')?.hidden ?? true),
+    card: !document.getElementById('card').hidden,
+    popup: !!document.querySelector('.am-popup'),
+    pressed: document.getElementById('btn-drawer').getAttribute('aria-pressed'),
+    focus: document.activeElement?.id || document.activeElement?.tagName || null,
+  }));
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('d');
+  const padded = await page.waitForFunction(() => window.AttackMapCore.state().padding.right >= 700, null, { timeout: 5000 })
+    .then(() => true, () => false);
+  const opened = await safe(page.evaluate(() => {
+    const drawer = document.getElementById('drawer');
+    const chart = document.querySelector('.band-chart');
+    return {
+      width: Math.round(drawer?.getBoundingClientRect().width ?? 0),
+      pressed: document.getElementById('btn-drawer').getAttribute('aria-pressed'),
+      chart: chart ? getComputedStyle(chart).display : null,
+      rows: drawer?.querySelectorAll('.series-row').length ?? 0,
+      types: window.__ui.pulse(window.__ui.state().range)?.pulse.types.length ?? -1,
+      padding: window.AttackMapCore.state().padding.right,
+    };
+  }));
+  await page.keyboard.press('/');
+  const focused = await page.evaluate(() => document.activeElement?.id ?? null);
+  await page.keyboard.type('germ');
+  const first = await page.waitForFunction(() =>
+    document.querySelector('#search-results [role="option"]')?.textContent || false, null, { timeout: 3000 })
+    .then((handle) => handle.jsonValue(), () => null);
+  await page.keyboard.press('Enter');
+  const picked = await page.evaluate(() => ({
+    title: document.querySelector('#card:not([hidden]) .card-title')?.textContent ?? null,
+    query: document.getElementById('search')?.value ?? null,
+  }));
+  const ip = await page.waitForFunction(() => {
+    const row = [...document.querySelectorAll('#feed-rows [data-ip]')]
+      .find((r) => window.AttackMapCore.sourceAt(r.dataset.ip));
+    if (!row) return false;
+    row.click();
+    return row.dataset.ip;
+  }, null, { timeout: 10000 }).then((handle) => handle.jsonValue(), () => null);
+  await page.waitForFunction(() => !!document.querySelector('.am-popup'), null, { timeout: 5000 }).catch(() => {});
+  const before = await ui();
+  const steps = [];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Escape');
+    steps.push(await ui());
+  }
+  const [s1, s2, s3] = steps;
+  const restored = await safe(page.evaluate(() => getComputedStyle(document.querySelector('.band-chart')).display));
+  await page.keyboard.press('d');
+  await page.keyboard.press('/');
+  await page.keyboard.type('d');
+  const typed = await page.evaluate(() => ({
+    drawer: !(document.getElementById('drawer')?.hidden ?? true), query: document.getElementById('search')?.value ?? null,
+  }));
+  await page.keyboard.press('Escape');   // clears the query
+  await page.keyboard.press('Escape');   // closes the drawer
+  const end = await ui();
+  check('U18. the drawer opens, searches and closes in Esc order',
+    padded && !!opened && opened.width >= 600 && opened.pressed === 'true' && opened.chart === 'none' &&
+    opened.types > 0 && opened.rows === opened.types && opened.padding >= 700 &&
+    focused === 'search' && !!first && first.startsWith('Germany') && picked.title === 'Germany' &&
+    !!ip && before.popup && before.card && before.drawer &&
+    !s1.popup && s1.card && s1.drawer && !s2.card && s2.drawer && !s3.drawer && s3.focus === 'btn-drawer' &&
+    s3.pressed === 'false' && restored !== 'none' &&
+    typed.drawer && typed.query === 'd' && !end.drawer && end.focus === 'btn-drawer',
+    JSON.stringify({ padded, opened, focused, first, picked, ip, before, steps, restored, typed, end }));
+  await page.evaluate(() => document.activeElement?.blur());
+}
 // U12 reloads page 1, so the CSP violations so far are kept for the closing check
 const cspBeforeReload = await page.evaluate(() => window.__cspViolations.slice());
 {

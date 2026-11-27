@@ -1,6 +1,7 @@
-// static/ui/search.mjs — the header search: an IP, an ISO code or country name, a port or
+// static/ui/search.mjs — the drawer search: an IP, an ISO code or country name, a port or
 // protocol, a honeypot or a sensor -> up to eight results. Pure; country names come from the
-// Pulse first, then from regionName (the UI passes Intl.DisplayNames).
+// Pulse first, then from regionName (the UI passes Intl.DisplayNames), which also names every
+// other country: the Pulse lists all countries with attacks, so those had none.
 
 import { normalizeFilter } from '../live-filter.mjs';
 import { RANGE_META, sourceInfo } from './pulse-view.mjs';
@@ -14,6 +15,9 @@ const EXACT = 0;
 const PREFIX = 1;
 const SUBSTRING = 2;
 const KIND_ORDER = ['country', 'port', 'honeypot', 'sensor'];
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const NOT_COUNTRIES = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);   // CLDR groups and pseudo-regions
+const regionLists = new WeakMap();
 
 const attacks = (count) => `${fmt(count ?? 0)} attacks`;
 
@@ -31,6 +35,31 @@ function nameOf(regionName, iso) {
   } catch {
     return null;
   }
+}
+
+function canonical(iso) {
+  try {
+    return Intl.getCanonicalLocales(`und-${iso}`)[0] === `und-${iso}`;
+  } catch {
+    return true;
+  }
+}
+
+/** -> [[iso, name]] of every current two-letter code regionName names, built once per regionName */
+function regions(regionName) {
+  if (typeof regionName !== 'function') return [];
+  let list = regionLists.get(regionName);
+  if (!list) {
+    list = [];
+    for (const a of LETTERS) {
+      for (const b of LETTERS) {
+        const name = NOT_COUNTRIES.has(a + b) ? null : nameOf(regionName, a + b);
+        if (name && canonical(a + b)) list.push([a + b, name]);   // DD, UK, SU, YU ... alias a current code
+      }
+    }
+    regionLists.set(regionName, list);
+  }
+  return list;
 }
 
 function quality(label, q) {
@@ -89,6 +118,10 @@ export function search(query, { pulse = null, session = null, regionName = null 
   for (const c of countries) {
     const name = c.name ?? nameOf(regionName, c.iso);
     if (name) add(quality(name, q), countryResult(c.iso, name, c));
+  }
+  for (const [iso, name] of regions(regionName)) {
+    const rank = quality(name, q);
+    if (rank !== null) add(rank, countryResult(iso, name, countries.find((c) => c.iso === iso)));
   }
   for (const s of pulse?.services ?? []) {
     if (s.protocol) add(quality(s.protocol, q), portResult(s.port, pulse));

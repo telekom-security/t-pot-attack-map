@@ -6,7 +6,7 @@
 import { normalizeFilter } from '../live-filter.mjs';
 import { RANGE_META, countryDetail } from './pulse-view.mjs';
 import { discoverUrl } from './kibana.mjs';
-import { areaPath, endPoint, linePath, sharedMax } from './charts.mjs';
+import { areaPath, dotPath, endPoint, linePath, sharedMax } from './charts.mjs';
 import { cap, fmt, share } from './format.mjs';
 import { h, icon, flagImg, clear, setVar } from './dom.mjs';
 import { familyColor } from '../families.mjs';
@@ -113,8 +113,6 @@ export function sourceModel({ ip, info24h = null, seen = null, range = '24h' } =
     note: seen ? `Not on the map right now \u00B7 seen ${fmt(times)} \u00D7 in this session` : 'Not seen on the map in this session',
   };
 }
-
-const dotPath = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 
 /** root: #card (with #card-back, #card-close, #card-body and the static #card-spark).
  *  actions = { back(keyboard), close(keyboard), onlyCountry(iso), openSource(ip, opener),

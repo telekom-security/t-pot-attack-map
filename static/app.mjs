@@ -1,6 +1,6 @@
 // static/app.mjs — the page: state, the socket, the header, the band, the live feed, the family
-// chips, the filter bar, the attacker popup, the Top panel and the card in its slot, and the map
-// through window.AttackMapCore. map.js is a deferred classic script before this module, so the
+// chips, the filter bar, the attacker popup, the Top panel and the card in its slot, the analysis
+// drawer with the search, and the map through window.AttackMapCore. map.js is a deferred classic script before this module, so the
 // facade exists when this runs; the map itself may still be loading or may have failed, and the
 // page works either way.
 
@@ -20,6 +20,10 @@ import { FILTER_KEYS, mountChips, mountFilterBar } from './ui/chips.mjs';
 import { attackerPopup } from './ui/popup.mjs';
 import { mountTopPanel } from './ui/top-panel.mjs';
 import { countryModel, mountCard, sourceModel } from './ui/card.mjs';
+import { mountDrawer } from './ui/drawer.mjs';
+import { search } from './ui/search.mjs';
+import { discoverUrl } from './ui/kibana.mjs';
+import { setVar } from './ui/dom.mjs';
 
 const URL_KEYS = ['range', 'layers', 'families', 'country', 'src', 'port', 'honeypot', 'sensor', 'view', 'kiosk'];
 const STORED_KEYS = ['range', 'layers', 'bandFolded', 'topCollapsed'];
@@ -29,6 +33,7 @@ const BACKLOG = 60;        // recent unpaused events, for the feed after a filte
 const PENDING_MAX = 500;   // Traffic that came in before the cache opened
 const ISO2 = /^[A-Z]{2}$/;
 const SENSOR_ZOOM = 4;
+const SOURCE_ZOOM = 4;
 
 const $ = (id) => document.getElementById(id);
 const core = window.AttackMapCore ?? null;
@@ -250,6 +255,7 @@ core?.on('source-click', ({ ip }) => openSource(ip));
 
 const topEl = $('top-panel');
 const cardEl = $('card');
+const backLabel = $('card-back-label');
 let cardOpener = null;   // the element a card was opened from by keyboard
 
 /** The map shows the store's selection: the card's country, the popup's or the card's source. */
@@ -283,6 +289,7 @@ function closeCard(keyboard = false) {
   store.set({ card: null });
   if (!focused || !keyboard) return;
   if (opener?.isConnected && !cardEl.contains(opener) && !opener.closest('[hidden]')) opener.focus();
+  else if (store.get().drawer) drawer.open();
   else topPanel.focusTab();
 }
 
@@ -297,7 +304,11 @@ function renderCard() {
   } else {
     card.hide();
   }
-  topEl.hidden = !cardEl.hidden;
+  // over the drawer the card goes back to the analysis, else to the Top lists
+  const inDrawer = store.get().drawer === true;
+  topEl.hidden = !cardEl.hidden || inDrawer;
+  backLabel.textContent = inDrawer ? 'Analysis' : 'Top lists';
+  $('card-back').title = inDrawer ? 'Back to the analysis' : 'Back to the Top lists';
 }
 
 function showSensor(name, at = null) {
@@ -337,13 +348,78 @@ const card = mountCard(cardEl, {
 core?.on('country-click', ({ iso, name }) => openCountry(iso, { name }));
 core?.on('sensor-click', ({ name, lngLat }) => showSensor(name, lngLat));
 
-// The camera keeps clear of the right-hand slot: the card, else the Top panel unless it is folded.
+// ---------- the analysis drawer and the search ----------
+
+const drawerEl = $('drawer');
+const regionNames = (() => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+  } catch {
+    return null;
+  }
+})();
+// one function for the page's lifetime: search builds its list of every country once per function
+function regionName(iso) {
+  try {
+    return regionNames?.of(iso) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** search() over the selected range; an address neither the Pulse nor this session knows links to Kibana */
+function find(query) {
+  const { range } = store.get();
+  const pulse = pulseFor(range);
+  return search(query, { pulse, session, regionName }).map((r) => {
+    if (r.kind !== 'source' || sourceInfo(pulse, r.value) || session.ip(r.value)) return r;
+    const kibana = discoverUrl('src', r.value, range);
+    return kibana ? { ...r, kibana } : r;
+  });
+}
+
+/** a search result or a drawer row; opener: the element it was picked from by keyboard */
+function onPick(r, opener = null) {
+  if (r.kibana) {
+    window.open(r.kibana, '_blank', 'noopener,noreferrer');
+  } else if (r.kind === 'country') {
+    openCountry(r.value, { name: r.label, opener, fly: true });
+  } else if (r.kind === 'source') {
+    const at = core?.sourceAt(r.value) ?? null;
+    if (at) core.flyTo({ lng: at.lng, lat: at.lat, zoom: SOURCE_ZOOM });
+    openSource(r.value, opener);
+  } else if (r.kind === 'port') {
+    store.set({ port: r.value });
+  } else if (r.kind === 'honeypot') {
+    store.set({ honeypot: r.value });
+  } else if (r.kind === 'sensor') {
+    const s = pulseFor(store.get().range)?.sensors.find((x) => x.name === r.value);
+    showSensor(r.value, s && s.lat !== null ? { lng: s.lon, lat: s.lat } : null);
+  }
+}
+
+const drawer = mountDrawer(drawerEl, { store, chips: (el) => mountChips(el, { store }), find, onPick });
+const toggleDrawer = () => (store.get().drawer ? drawer.close() : drawer.open());
+$('btn-drawer').addEventListener('click', toggleDrawer);
+$('top-drawer').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  drawer.open();
+});
+
+// The camera keeps clear of the right-hand slot: the drawer (flush right, under the card it may
+// carry), else the card, else the Top panel unless it is folded.
 let padRight = null;
 function relayout(force = false) {
+  setVar(drawerEl, '--drawer-top', `${Math.round($('top').getBoundingClientRect().bottom)}px`);
   const inset = parseFloat(getComputedStyle(stage).getPropertyValue('--inset')) || 16;
-  const slot = !cardEl.hidden ? cardEl : !topEl.hidden && store.get().topCollapsed !== true ? topEl : null;
-  const width = slot ? slot.getBoundingClientRect().width : 0;
-  const right = width > 0 ? Math.round(width + 2 * inset) : 0;
+  let right = 0;
+  if (!drawerEl.hidden) {
+    right = Math.round(drawerEl.getBoundingClientRect().width + inset);
+  } else {
+    const slot = !cardEl.hidden ? cardEl : !topEl.hidden && store.get().topCollapsed !== true ? topEl : null;
+    const width = slot ? slot.getBoundingClientRect().width : 0;
+    right = width > 0 ? Math.round(width + 2 * inset) : 0;
+  }
   if (!force && right === padRight) return;
   padRight = right;
   core?.setPadding({ right });
@@ -352,6 +428,8 @@ if (typeof ResizeObserver === 'function') {
   const observer = new ResizeObserver(() => relayout());
   observer.observe(topEl);
   observer.observe(cardEl);
+  observer.observe(drawerEl);
+  observer.observe($('top'));
 }
 
 // ---------- state ----------
@@ -363,10 +441,12 @@ store.subscribe((state, keys) => {
     pushCountries();
     renderChips();
     topPanel.render(pulses.get(state.range));
+    drawer.render(pulseFor(state.range));
   }
-  if (changed('card') || changed('range')) renderCard();
+  if (changed('drawer')) document.body.classList.toggle('drawer-open', state.drawer === true);
+  if (changed('card') || changed('range') || changed('drawer')) renderCard();
   if (changed('card') || changed('popup')) syncSelection();
-  if (changed('card') || changed('topCollapsed')) relayout();
+  if (changed('card') || changed('topCollapsed') || changed('drawer')) relayout();
   if (changed('layers')) core?.setLayers(state.layers);
   if (changed('view')) syncGlobe(state);
   if (changed('bandFolded')) band.setFolded(state.bandFolded);
@@ -404,14 +484,20 @@ document.addEventListener('keydown', (ev) => {
   const action = keyAction(ev);
   if (action === 'globe') toggleGlobe();
   else if (action === 'band') toggleBand();
-  else if (action === 'pause') {
+  else if (action === 'drawer') toggleDrawer();
+  else if (action === 'search') {
+    ev.preventDefault();   // no "/" in the search it focuses
+    drawer.open({ focusSearch: true });
+  } else if (action === 'pause') {
     ev.preventDefault();
     togglePause();
   } else if (action === 'escape') {
-    const step = escapeStep({ menu: header.menuOpen(), popup: store.get().popup !== null, card: store.get().card !== null });
+    const { popup: ip, card: c, drawer: open } = store.get();
+    const step = escapeStep({ menu: header.menuOpen(), popup: ip !== null, card: c !== null, drawer: open === true });
     if (step === 'menu') header.closeMenus();
     else if (step === 'popup') closePopup();
     else if (step === 'card') closeCard(true);
+    else if (step === 'drawer') drawer.close();
   }
 });
 
@@ -431,6 +517,7 @@ function onMessage(msg) {
     pushCountries();
     renderChips();
     topPanel.render(pulses.get(msg.range));
+    drawer.render(pulses.get(msg.range).pulse);
   }
 }
 

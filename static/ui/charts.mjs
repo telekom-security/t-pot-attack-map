@@ -43,6 +43,9 @@ export function endPoint(values, w, h, opts) {
   return p ? { x: Number(one(p.x)), y: Number(one(p.y)) } : null;
 }
 
+/** a filled circle as a path: the CSP-safe end dot of a sparkline */
+export const dotPath = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+
 // Round local times: [floor to the step, step back, label]
 const STEPS = {
   '24h': [(d) => { d.setMinutes(0, 0, 0); d.setHours(d.getHours() - (d.getHours() % 6)); }, (d) => d.setHours(d.getHours() - 6), clock],

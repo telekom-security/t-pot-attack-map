@@ -157,6 +157,18 @@ test('flagImg: the flag class, a fixed size, an empty alt, and XX for anything n
   assert.equal(flagImg(null).getAttribute('src'), 'static/flags/XX.svg');
 });
 
+test('a flag file that fails to load falls back to XX, and XX failing does not loop', () => {
+  const img = flagImg('CQ');
+  const onError = img.listeners.filter(([type]) => type === 'error').map(([, fn]) => fn);
+  assert.equal(onError.length, 1);
+  onError[0]();
+  assert.equal(img.getAttribute('src'), 'static/flags/XX.svg');
+  let sets = 0;
+  img.setAttribute = () => { sets += 1; };
+  onError[0]();
+  assert.equal(sets, 0);
+});
+
 test('clear removes every child; setVar sets custom properties only', () => {
   const el = h('ul', {}, h('li'), h('li'), 'x');
   clear(el);
