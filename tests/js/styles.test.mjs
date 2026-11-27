@@ -35,10 +35,8 @@ test('honeycomb water sits right above the water fill', () => {
   assert.deepEqual(comb.filter, layer('water').filter);
 });
 
-test('no style references a remote host', () => {
-  for (const name of ['dark', 'light']) {
-    const style = JSON.parse(readFileSync(new URL(`../../static/styles/${name}.json`, import.meta.url), 'utf8'));
-    delete style.sources.protomaps.attribution;
-    assert.ok(!JSON.stringify(style).includes('http'), `${name}.json`);
-  }
+test('the style references no remote host', () => {
+  const style = structuredClone(dark);
+  delete style.sources.protomaps.attribution;
+  assert.ok(!JSON.stringify(style).includes('http'));
 });

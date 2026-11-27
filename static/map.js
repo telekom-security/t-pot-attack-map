@@ -14,8 +14,6 @@ let isWakingUp = false;
 let mapLifecycle = 'INITIALIZING';          // INITIALIZING -> READY | FAILED
 const startupTrafficQueue = [];             // startup-only, cap 400, keep-newest
 const MAX_STARTUP_TRAFFIC = 400;
-const pendingRestored = [];                 // §7.2 cache-restore queue, cap 1000, keep-newest
-const MAX_PENDING_RESTORED = 1000;
 
 let map = null;                 // the MapLibre instance (window.map per D37)
 let maplibregl = null;          // filled by the awaited dynamic import
@@ -58,23 +56,11 @@ const HIVE_RIPPLE_MS = 2000; // at most one ripple per hive in this period
 function installSafeGlobals() {
   window.map = null; // D37: set non-null exactly once, after construction
 
-  // D38: NOT a no-op — Clear Cache must cancel pending startup/restore events
-  // in every lifecycle state, so a pre-clear event can never resurface on READY.
+  // D38: NOT a no-op — Clear Cache must cancel pending startup events in
+  // every lifecycle state, so a pre-clear event can never resurface on READY.
   window.clearMapVisuals = function () {
     startupTrafficQueue.length = 0;
-    pendingRestored.length = 0;
     heatHits.clear();           // country counts are server numbers and stay
-  };
-
-  // §7.2: bounded queueing stub (keep-newest); swapped for the real
-  // implementation after a successful map init. The contract stays dormant —
-  // nothing calls window.restoreAttackToMap in 4.0.
-  window.processRestoredAttack = function (event) {
-    if (pendingRestored.length >= MAX_PENDING_RESTORED) {
-      pendingRestored.shift(); // keep-newest: drop the OLDEST
-      warnOnce('restore-queue', '[MAP-RESTORE] queue full, dropping oldest');
-    }
-    pendingRestored.push(event);
   };
 }
 
@@ -88,100 +74,6 @@ var circlesObject = {};        // key -> GeoJSON feature in the 'attackers' sour
 var circleAttackData = {};     // key -> aggregated attacker data
 var markersObject = {};        // key -> maplibregl.Marker
 var markerAttackData = {};     // key -> aggregated honeypot data
-
-// ---------------------------------------------------------------------------
-// Protocol colours (unchanged from 3.0.1)
-// ---------------------------------------------------------------------------
-function getProtocolColor(protocol) {
-    // Use the same color mapping as the dashboard for consistency
-    const colors = {
-        'CHARGEN': '#4CAF50',
-        'FTP-DATA': '#F44336',
-        'FTP': '#FF5722',
-        'SSH': '#FF9800',
-        'TELNET': '#FFC107',
-        'SMTP': '#8BC34A',
-        'WINS': '#009688',
-        'DNS': '#00BCD4',
-        'DHCP': '#03A9F4',
-        'TFTP': '#2196F3',
-        'HTTP': '#3F51B5',
-        'DICOM': '#9C27B0',
-        'POP3': '#E91E63',
-        'NTP': '#795548',
-        'RPC': '#607D8B',
-        'IMAP': '#9E9E9E',
-        'SNMP': '#FF6B35',
-        'LDAP': '#FF8E53',
-        'HTTPS': '#0080FF',
-        'SMB': '#BF00FF',
-        'SMTPS': '#80FF00',
-        'EMAIL': '#00FF80',
-        'IPMI': '#00FFFF',
-        'IPP': '#8000FF',
-        'IMAPS': '#FF0080',
-        'POP3S': '#80FF80',
-        'NFS': '#FF8080',
-        'SOCKS': '#8080FF',
-        'SQL': '#00FF00',
-        'ORACLE': '#FFFF00',
-        'PPTP': '#FF00FF',
-        'MQTT': '#00FF40',
-        'SSDP': '#40FF00',
-        'IEC104': '#FF4000',
-        'HL7': '#4000FF',
-        'MYSQL': '#00FF00',
-        'RDP': '#FF0060',
-        'IPSEC': '#60FF00',
-        'SIP': '#FFCCFF',
-        'POSTGRESQL': '#00CCFF',
-        'ADB': '#FFCCCC',
-        'VNC': '#0000FF',
-        'REDIS': '#CC00FF',
-        'IRC': '#FFCC00',
-        'JETDIRECT': '#8000FF',
-        'ELASTICSEARCH': '#FF8000',
-        'INDUSTRIAL': '#80FF40',
-        'MEMCACHED': '#40FF80',
-        'MONGODB': '#FF4080',
-        'SCADA': '#8040FF',
-        'OTHER': '#78909C'
-    };
-
-    // Normalize the protocol like the dashboard does
-    function normalizeProtocol(protocol) {
-        if (!protocol) return 'OTHER';
-
-        // Check if protocol is a numeric string (port number) - convert to OTHER
-        if (/^\d+$/.test(protocol.toString())) {
-            return 'OTHER';
-        }
-
-        // List of known protocols to check against
-        const knownProtocols = [
-            'CHARGEN', 'FTP-DATA', 'FTP', 'SSH', 'TELNET', 'SMTP', 'WINS', 'DNS', 'DHCP', 'TFTP',
-            'HTTP', 'DICOM', 'POP3', 'NTP', 'RPC', 'IMAP', 'SNMP', 'LDAP', 'HTTPS', 'SMB',
-            'SMTPS', 'EMAIL', 'IPMI', 'IPP', 'IMAPS', 'POP3S', 'NFS', 'SOCKS', 'SQL', 'ORACLE',
-            'PPTP', 'MQTT', 'SSDP', 'IEC104', 'HL7', 'MYSQL', 'RDP', 'IPSEC', 'SIP', 'POSTGRESQL',
-            'ADB', 'VNC', 'REDIS', 'IRC', 'JETDIRECT', 'ELASTICSEARCH', 'INDUSTRIAL', 'MEMCACHED',
-            'MONGODB', 'SCADA'
-        ];
-
-        const protocolUpper = protocol.toUpperCase();
-
-        // If protocol is not in the known list, use "OTHER"
-        if (!knownProtocols.includes(protocolUpper)) {
-            return 'OTHER';
-        }
-
-        return protocolUpper;
-    }
-
-    const normalizedProtocol = normalizeProtocol(protocol);
-
-    // Return color for the normalized protocol
-    return colors[normalizedProtocol] || colors['OTHER'];
-}
 
 // ---------------------------------------------------------------------------
 // Attacker circles — native MapLibre source/layer (D14, D19)
@@ -1294,164 +1186,6 @@ window.AttackMapCore = AttackMapCore;
 applyReducedMotion();   // the container class already follows the OS setting
 
 // ---------------------------------------------------------------------------
-// Cache-restore contract (§7.2, dormant): the real implementation, installed
-// only after a successful map init. Nothing calls window.restoreAttackToMap
-// in 4.0 — this preserves the contract, it does not activate it.
-// ---------------------------------------------------------------------------
-function realProcessRestoredAttack(event) {
-    console.log('[MAP-RESTORE] Processing restored attack:', event);
-
-    // Skip if event doesn't have required data
-    if (!event.source_ip || !event.destination_ip) {
-        console.log('[MAP-RESTORE] Skipping event - missing IP data');
-        return;
-    }
-
-    // Create a simplified message object from cached event
-    const restoredMsg = {
-        // Source (attacker) data
-        country: event.country || 'Unknown',
-        iso_code: event.country_code || 'XX',
-        src_ip: event.source_ip || event.ip,
-        ip_rep: event.ip_rep || event.reputation || event.ip_reputation || 'Unknown',
-        color: event.color || getProtocolColor(event.protocol),
-
-        // Destination (honeypot) data - use original WebSocket field names
-        dst_country_name: event.dst_country_name || event.destination_country || 'Local',
-        dst_iso_code: event.dst_iso_code || event.destination_country_code || 'XX',
-        dst_ip: event.destination_ip,
-        tpot_hostname: event.tpot_hostname || event.honeypot || 'honeypot',
-        honeypot: event.honeypot,
-        protocol: event.protocol,
-        dst_port: event.destination_port || event.port,
-
-        // Coordinates (if available in cached data)
-        src_lat: event.source_lat,
-        src_long: event.source_lng || event.source_long,
-        dst_lat: event.destination_lat,
-        dst_long: event.destination_lng || event.destination_long
-    };
-
-    if (restoredMsg.src_lat && restoredMsg.src_long && restoredMsg.dst_lat && restoredMsg.dst_long) {
-        const srcLatLng = { lat: restoredMsg.src_lat, lng: restoredMsg.src_long };
-        const dstLatLng = { lat: restoredMsg.dst_lat, lng: restoredMsg.dst_long };
-        restoreMarkerData(restoredMsg, srcLatLng, dstLatLng, event);
-    } else {
-        // 3.0.1 had a dead fallback here calling an undefined getCoordinates()
-        // (map.js:143-157 at e798fcb) — it could never have worked. 4.0 replaces
-        // it with an explicit warning; the "lat,lng" keys are untouched (R12).
-        warnOnce('restore-coords',
-            '[MAP-RESTORE] Restored event without coordinates skipped (the legacy getCoordinates fallback was dead code)');
-    }
-}
-
-// Helper function to restore marker data and add visual elements
-function restoreMarkerData(restoredMsg, srcLatLng, dstLatLng, originalEvent) {
-    const srcKey = srcLatLng.lat + "," + srcLatLng.lng;
-    const dstKey = dstLatLng.lat + "," + dstLatLng.lng;
-
-    // Initialize or update circleAttackData for source location
-    if (!circleAttackData[srcKey]) {
-        circleAttackData[srcKey] = {
-            country: restoredMsg.country,
-            iso_code: restoredMsg.iso_code,
-            attacks: [],
-            totalAttacks: 0,
-            ips: {},
-            firstSeen: new Date(originalEvent.timestamp),
-            lastSeen: new Date(originalEvent.timestamp),
-            lastProtocol: restoredMsg.protocol,
-            lastColor: restoredMsg.color
-        };
-    } else {
-        // Update protocol tracking for restored attacks
-        // For restoration, we want to preserve the latest protocol/color from actual restore order
-        circleAttackData[srcKey].lastProtocol = restoredMsg.protocol;
-        circleAttackData[srcKey].lastColor = restoredMsg.color;
-        circleAttackData[srcKey].lastSeen = new Date(originalEvent.timestamp);
-    }
-
-    // Initialize IP data if needed
-    if (!circleAttackData[srcKey].ips[restoredMsg.src_ip]) {
-        circleAttackData[srcKey].ips[restoredMsg.src_ip] = {
-            src_ip: restoredMsg.src_ip,
-            ip_rep: restoredMsg.ip_rep,
-            attacks: [],
-            firstSeen: new Date(originalEvent.timestamp),
-            lastSeen: new Date(originalEvent.timestamp)
-        };
-    } else {
-        // Update reputation if new data is provided
-        if (restoredMsg.ip_rep) {
-            circleAttackData[srcKey].ips[restoredMsg.src_ip].ip_rep = restoredMsg.ip_rep;
-        }
-    }
-
-    // Add attack data to source location
-    const family = families.familyOf(restoredMsg);
-    const attackData = {
-        protocol: restoredMsg.protocol,
-        port: restoredMsg.dst_port,
-        timestamp: new Date(originalEvent.timestamp),
-        src_ip: restoredMsg.src_ip,
-        family: family,
-        iso_code: restoredMsg.iso_code,
-        dst_port: restoredMsg.dst_port,
-        tpot_hostname: restoredMsg.tpot_hostname
-    };
-
-    circleAttackData[srcKey].attacks.push(attackData);
-    circleAttackData[srcKey].totalAttacks++;
-    circleAttackData[srcKey].lastSeen = new Date(originalEvent.timestamp);
-    circleAttackData[srcKey].ips[restoredMsg.src_ip].attacks.push(attackData);
-    circleAttackData[srcKey].ips[restoredMsg.src_ip].lastSeen = new Date(originalEvent.timestamp);
-
-    // Initialize or update markerAttackData for destination (honeypot)
-    if (!markerAttackData[dstKey]) {
-        markerAttackData[dstKey] = {
-            country: restoredMsg.dst_country_name,
-            iso_code: restoredMsg.dst_iso_code,
-            dst_ip: restoredMsg.dst_ip,
-            hostname: restoredMsg.tpot_hostname,
-            attacks: [],
-            totalAttacks: 0,
-            uniqueAttackers: new Set(),
-            protocolStats: {},
-            firstSeen: new Date(originalEvent.timestamp),
-            lastUpdate: new Date(originalEvent.timestamp)
-        };
-    }
-
-    // Add attack to honeypot data
-    markerAttackData[dstKey].attacks.push({
-        src_ip: restoredMsg.src_ip,
-        protocol: restoredMsg.protocol,
-        port: restoredMsg.dst_port,
-        timestamp: new Date(originalEvent.timestamp)
-    });
-    markerAttackData[dstKey].totalAttacks++;
-    markerAttackData[dstKey].uniqueAttackers.add(restoredMsg.src_ip);
-    markerAttackData[dstKey].protocolStats[restoredMsg.protocol] =
-        (markerAttackData[dstKey].protocolStats[restoredMsg.protocol] || 0) + 1;
-    markerAttackData[dstKey].lastUpdate = new Date(originalEvent.timestamp);
-
-    // Keep only last 50 attacks per location for performance
-    if (markerAttackData[dstKey].attacks.length > 50) {
-        markerAttackData[dstKey].attacks = markerAttackData[dstKey].attacks.slice(-50);
-    }
-    if (circleAttackData[srcKey].attacks.length > 50) {
-        circleAttackData[srcKey].attacks = circleAttackData[srcKey].attacks.slice(-50);
-    }
-
-    // Add visual elements (circle for attacker and marker for honeypot)
-    addCircle(restoredMsg.country, restoredMsg.iso_code, restoredMsg.src_ip,
-             restoredMsg.ip_rep, families.familyColor(family), srcLatLng, restoredMsg.protocol, family);
-    addMarker(restoredMsg.dst_country_name, restoredMsg.dst_iso_code,
-             restoredMsg.dst_ip, restoredMsg.tpot_hostname, dstLatLng);
-    recordHeatHit(srcLatLng.lat, srcLatLng.lng);
-}
-
-// ---------------------------------------------------------------------------
 // Style loading and the full style reload (§7.3, §7.6)
 // ---------------------------------------------------------------------------
 async function loadStyle(theme, hdr, url) {
@@ -1535,7 +1269,6 @@ function showMapFailure(title, hint) {
     }
     mapLifecycle = 'FAILED';
     startupTrafficQueue.length = 0;   // one log line; the page and its socket continue
-    pendingRestored.length = 0;       // §7.2
     console.log('[MAP-FAILURE] Map disabled; the data channel and the page continue.');
     // a GPU error can reach here twice (map 'error' and the load promise)
     if (firstFailure) emit('failed', { title: title, detail: hint || '' });
@@ -1701,7 +1434,6 @@ async function initMap() {
     // registry and choropleth state when READY.
     window.clearMapVisuals = function () {
         startupTrafficQueue.length = 0;
-        pendingRestored.length = 0;
         if (renderer) renderer.clear();
         for (const k of Object.keys(circlesObject)) delete circlesObject[k];
         for (const k of Object.keys(circleAttackData)) delete circleAttackData[k];
@@ -1725,15 +1457,9 @@ async function initMap() {
     applyChoroplethIntensities();
     scheduleHeatFlush();
 
-    // Drain the startup traffic queue in order, then the restore queue (§7.1/§7.2)
+    // Drain the startup traffic queue in order (§7.1)
     for (const queued of startupTrafficQueue) renderSafely(queued);
     startupTrafficQueue.length = 0;
-
-    window.processRestoredAttack = realProcessRestoredAttack;
-    for (const e of pendingRestored) {
-        try { realProcessRestoredAttack(e); } catch (err) { console.error('[MAP] restore failed', err); }
-    }
-    pendingRestored.length = 0;
 
     selectSource(selectedSourceIp);   // a source selected before READY gets its ring now
 

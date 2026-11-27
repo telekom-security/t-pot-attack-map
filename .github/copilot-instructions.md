@@ -22,12 +22,14 @@ Real-time cyber attack visualization tool for the [T-Pot honeypot system](https:
    - `--demo`: synthetic events, Stats and Pulses from [demo_events.py](../demo_events.py) and [demo_pulse.py](../demo_pulse.py), no Redis or Elasticsearch
    - Serves static files from `static/` directory
    - **Fully async** (`redis.asyncio`, aiohttp, asyncio)
-4. **Frontend** ([static/map.js](../static/map.js), [dashboard.js](../static/dashboard.js)):
-   - WebSocket client connects to `/websocket`
-   - MapLibre GL JS map on a local PMTiles basemap (`static/styles/dark.json` with honeycomb water, `light.json`)
+4. **Frontend** ([static/index.html](../static/index.html), [app.css](../static/app.css), [app.mjs](../static/app.mjs), [static/ui/](../static/ui/), [map.js](../static/map.js)):
+   - [app.mjs](../static/app.mjs) wires the UI: header, band, Top panel, live feed, family chips, country/source cards, attacker popup, analysis drawer, wall mode, phone bottom sheet, settings popover; one module per part in `static/ui/`
+   - WebSocket client ([ui/socket.mjs](../static/ui/socket.mjs)) connects to `/websocket`; the band, Top lists, cards and drawer show only Pulse numbers ([ui/pulse-view.mjs](../static/ui/pulse-view.mjs)), `Traffic` feeds the map, the feed and the rate
+   - UI state in [ui/state.mjs](../static/ui/state.mjs) (`createStore`, URL keys); stored settings in [ui/settings.mjs](../static/ui/settings.mjs) (LocalStorage `attack-map-settings`, one-time migration of the old dashboard keys)
+   - MapLibre GL JS map on a local PMTiles basemap (`static/styles/dark.json` with honeycomb water, the only style)
    - Canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) for the animated arcs; MapLibre layers for dots, country shading and heatmap; DOM markers for the sensor hives
    - `window.AttackMapCore` (in map.js) is the map's API for the UI; see the README "Map stack" section
-   - IndexedDB cache with LocalStorage fallback (24h retention)
+   - Feed backlog cache in [ui/cache.mjs](../static/ui/cache.mjs): IndexedDB `TPotAttackCache` with LocalStorage and memory fallback (24h retention, 10,000 events)
 
 ## Critical Developer Patterns
 
@@ -44,13 +46,13 @@ Defaults are the production values inside T-Pot Docker; local development overri
 - `PORT_MAP` and `port_to_type()`: port → protocol
 - `FAMILIES`, `FAMILY_BY_PROTOCOL` and `family_of()`: protocol → family (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `other`)
 
-The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../DataServer.py) (the `color` field of Traffic, used by the old UI). The map never uses it: map colours come only from the families in [static/families.mjs](../static/families.mjs).
+The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../DataServer.py) (the `color` field of Traffic, kept for older clients). The UI and the map never use it: colours come only from the families in [static/families.mjs](../static/families.mjs).
 
 **Adding a protocol**:
 1. Add the port to `PORT_MAP` in tpot_catalog.py
 2. Add the protocol to its family in tpot_catalog.py (`FAMILY_BY_PROTOCOL`)
 3. Regenerate the parity fixture: `.venv/bin/python -c 'import json, tpot_catalog; print(json.dumps(tpot_catalog.FAMILY_BY_PROTOCOL, indent=2, sort_keys=True))' > tests/fixtures/family_by_protocol.json`
-4. Add the same entry to `FAMILY_BY_PROTOCOL` in static/families.mjs (`tests/test_catalog.py` and `tests/js/families.test.mjs` compare both with the fixture), plus a colour in `service_rgb` in DataServer.py for the old UI
+4. Add the same entry to `FAMILY_BY_PROTOCOL` in static/families.mjs (`tests/test_catalog.py` and `tests/js/families.test.mjs` compare both with the fixture), plus a colour in `service_rgb` in DataServer.py for older clients
 
 ### Async/Sync Boundary
 - **AttackMapServer.py**: 100% async (use `await`, `asyncio.create_task`)
@@ -64,8 +66,16 @@ The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../Da
 - Reduced motion (OS setting or `AttackMapCore.setReducedMotion`): new arcs flash once, hives do not ripple
 - Globe mode (`AttackMapCore.setGlobe`): no world-copy offset, arcs with an endpoint on the far side are skipped frame by frame
 - No new arcs while the tab is hidden, and for 1 s after it becomes visible again (`isWakingUp`)
-- A theme switch calls `setStyle`; `reAddCustomLayers` restores every custom source, layer, the selection and the projection on `style.load`
+- A style reload (test hook `window.__reloadStyle`) calls `setStyle`; `reAddCustomLayers` restores every custom source, layer, the selection and the projection on `style.load`
 - Untrusted event fields reach the DOM only through `textContent`; the CSP forbids inline styles
+
+### UI Modules (static/ui/)
+- **No HTML sinks**: never `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write`. Build DOM only with `h(tag, { className, text, attrs, on, ns }, ...children)` and `icon(name)` from [ui/dom.mjs](../static/ui/dom.mjs); `attrs` has an allowlist (no `style`, `checked`, `selected`: set those as properties)
+- Dynamic styles only through CSS custom properties (`setVar(el, '--x', value)`); no inline `style`
+- Icons are the inline SVG `<symbol id="i-…">` sprite in index.html
+- `createStore` accepts only keys of the initial state; subscribers run synchronously
+- UI text is English; filters change only the live layer (arcs, dots, feed, rate), never the Pulse numbers
+- After every edit of a static `.mjs` or `.css`: `python3 update_hashes.py` (SRI in index.html), otherwise the browser refuses the file
 
 ## Data Schema
 
@@ -98,10 +108,11 @@ pip install -r requirements.txt
 - `redis` (includes asyncio support)
 - `pytz`, `tzlocal` (timezone handling)
 
-**Frontend assets** (all local in `static/`, pinned in `static/vendor.lock`):
-- MapLibre GL JS 6 and PMTiles, Bootstrap 5
-- Font Awesome, custom fonts (Inter, JetBrains Mono)
+**Frontend assets** (all local in `static/`, pinned in `static/vendor.lock`, written by `tools/vendor_frontend.sh --write-lock`):
+- MapLibre GL JS 6 and PMTiles (with fflate)
+- The T-Pot landing fonts (Atkinson Hyperlegible Next, Russo One) and favicon
 - Flagpack icons in `static/flags/`
+- No CSS or JS framework
 
 ## Common Workflows
 
@@ -123,14 +134,14 @@ Without Elasticsearch and Redis: `python3 AttackMapServer.py --demo` (seeded syn
 - **Protocol showing as OTHER**: Add the port to `PORT_MAP` in tpot_catalog.py
 - **No Pulse arriving**: Check that `attack-map:viewers` exists in Redis and the DataServer log for `Pulse <range>: round failed`
 
-### Theme Development
-- HTML `data-theme` attribute toggles dark/light
-- The map switches between `static/styles/dark.json` and `light.json` (`loadStyle` in [map.js](../static/map.js))
-- CSS custom properties defined in [index.css](../static/index.css)
+### Style Development
+- One dark theme; the tokens of the T-Pot 24.04.2 landing page are CSS custom properties at the top of [app.css](../static/app.css)
+- Breakpoints: desktop ≥ 1280 px, tablet 768–1279 px, phone < 768 px (bottom sheet)
+- The basemap style `static/styles/dark.json` is generated by `tools/styles/generate_styles.mjs` (`--verify` checks it); `loadStyle` in [map.js](../static/map.js) loads it
 
 ## Performance Gotchas
 - **Elasticsearch query size**: 100 events per page, at most `MAX_EVENT_PAGES_PER_POLL` pages per poll (DataServer.py)
 - **Pulse load**: aggregations run only while watched; `[!] Pulse <range>: round took …` means a successful round needed more than half its cadence; failures log once per outage
-- **Cache limits**: Max 10,000 events in IndexedDB ([dashboard.js](../static/dashboard.js#L14))
+- **Cache limits**: Max 10,000 events in IndexedDB (`MAX_EVENTS` in [ui/cache.mjs](../static/ui/cache.mjs))
 - **Animation throttling**: no new arcs while the tab is hidden (prevents a burst on return)
 - **Redis pubsub**: Single channel `attack-map-production`, all clients receive all events

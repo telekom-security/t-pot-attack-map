@@ -3,9 +3,75 @@
 This fork of the GeoIP Attack Map was adjusted for [T-Pot](https://github.com/telekom-security/tpotce), also introducing new features (i.e. dynamic destination IPs to represent T-Pots), better performance for the Attack Map Server by using aiohttp and asyncio and, since 4.0.0, a **fully offline map stack**: no CDN, no tile service, no API key.
 
 ### T-Pot Attack Map Visualization
-This geoip attack map visualizer was forked and adjusted to display T-Pot Honeypot events in real time. The data server connects to elasticsearch, parses out source IP, destination IP, source port, destination port, timestamp, honeypot type and honeypot statistics (events per last 1m, 1h, 1d). Protocols are determined via common ports, and the visualizations vary in color based on protocol type while keeping stats regarding top source IPs and countries. Since 4.0.0 an activity shading layer shades countries by observed event volume at world view and crossfades into a density heatmap (built from the same GeoIP coordinates) when zooming in — source-IP geolocation, not attribution, with city/centroid precision at best; a settings toggle turns it off.
+This geoip attack map visualizer was forked and adjusted to display T-Pot Honeypot events in real time. The data server connects to elasticsearch, parses out source IP, destination IP, source port, destination port, timestamp, honeypot type and honeypot statistics (events per last 1m, 1h, 1d). Protocols are determined via common ports, and the visualizations vary in color based on protocol type while keeping stats regarding top source IPs and countries. Since 4.0.0 an activity shading layer shades countries by observed event volume at world view and crossfades into a density heatmap (built from the same GeoIP coordinates) when zooming in — source-IP geolocation, not attribution, with city/centroid precision at best; "Lines only" in the layers menu turns it off.
 
 ![img.png](docs/img.png)
+
+### The web UI
+The UI follows the T-Pot 24.04.2 landing page: one dark theme, the landing fonts
+(Atkinson Hyperlegible Next, Russo One), petrol and magenta accents. It is plain ES modules
+(`static/index.html`, `static/app.css`, `static/app.mjs`, `static/ui/`) without a framework and
+works with the CSP that forbids inline scripts and styles.
+
+- **Header:** "T-Pot | Attack Map", the range menu (last 24 hours, last hour, last minute),
+  the layers menu (Mixed, Countries, Heatmap, Lines only), buttons for sound, the analysis
+  drawer, wall mode and settings, date and clock.
+- **Band:** the attacks in the range with a live pill, the change against the previous
+  period, the latest attack, sources, honeypots hit, and a curve of the range against the
+  period before. It folds away (`b`) and remembers that.
+- **Map:** zoom, reset view and globe/flat (`g`) at the top left. The camera keeps the world
+  in the area the panels leave free.
+- **Top panel (right):** tabs Countries, Sources, Services, Honeypots and, when more than one
+  sensor reports, Sensors; ten rows with share bars. Hovering a row highlights it on the map.
+  A country row opens its card, a source row its popup or card, the other rows set their
+  "Only" filter.
+- **Live feed (bottom left):** the newest attacks with time, country, source IP, protocol and
+  port in the family colour, honeypot and sensor; the rate per minute and Pause (space).
+  Pause stops the feed and the arcs; the band keeps updating.
+- **Family chips (bottom right):** the legend and the filter in one. A click toggles a family,
+  Alt-click or double-click shows only that one.
+- **Details on click:** the country card (attacks, change, sparkline, services, top sources,
+  honeypots, "Only … on the map", "Discover in Kibana") replaces the Top panel. Clicking a
+  source dot or a feed row opens the attacker popup with "Only this source", "Kibana" and
+  "Copy IP". A source without a dot gets a source card instead.
+- **Filters** change only the live layer (arcs, dots, feed and rate), never the band, the Top
+  lists, the drawer or a card. Active filters show as "Showing only … [Show all]" at the top
+  of the map and are kept in the URL.
+- **Analysis drawer (`d`):** a search (`/`) for an IP, country, port, protocol, honeypot or
+  sensor; attacks per honeypot with sparklines; top sources; top countries and services. The
+  numbers are the same as on the T-Pot landing page.
+- **Wall mode (`f` or `?kiosk`):** big type, no menus, the Top panel rotates its tabs every
+  15 s, the cursor hides after 3 s, panels shift a few pixels every 4 minutes against
+  burn-in. Stale data shows "offline" and dims the numbers.
+- **Tablet and phone:** below 1280 px the Top panel starts collapsed. Below 768 px the header
+  has two rows with a "more" menu, the band has no curve, and a bottom sheet (Live,
+  Countries, Sources, More) with peek, half and full heights holds the lists; cards and
+  popups open in the sheet.
+
+| Key | Action |
+|---|---|
+| `f` | wall mode on and off |
+| space | pause or resume the live layer |
+| `d` | analysis drawer |
+| `/` | search (opens the drawer) |
+| `g` | globe or flat map |
+| `b` | fold the band |
+| Esc | close the menu, then the settings, the popup, the card, the drawer, wall mode |
+
+Keys are ignored while typing in a field and with Ctrl, Alt or Cmd held.
+
+**URL keys** (the URL wins over stored settings), for example
+`/map/?range=1h&layers=heatmap&only=shell&view=globe&kiosk`:
+`range` (`24h`, `1h`, `1m`), `layers` (`mixed`, `countries`, `heatmap`, `lines`), `only` or
+`off` (comma-separated family ids, `only=none` hides all), `country` (ISO code), `src` (IP),
+`port`, `honeypot`, `sensor`, `view` (`flat`, `globe`) and `kiosk`.
+
+**Settings** (gear button) is a popover that applies at once: sound on or off and which of
+the four sounds, sound for all attacks or only chosen families, reduce motion (auto follows
+the OS, or on), and clearing the local cache. The settings live in LocalStorage
+(`attack-map-settings`); settings of the old dashboard are migrated once. The feed backlog
+for a reload is cached in IndexedDB `TPotAttackCache` (LocalStorage fallback) for up to 24 h
+and 10,000 events.
 
 ### Map stack (4.0.0)
 The map runs on [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) with a local
@@ -18,18 +84,17 @@ committed: it is pinned by URL and SHA-256 in `tools/basemap.lock` and downloade
 immutable GitHub release by `tools/fetch_basemap.sh` (see `docs/BASEMAP.md`).
 
 **Requirements:** a WebGL2-capable browser (MapLibre 6 removed WebGL1 support). Without WebGL2
-the map area shows a clear failure notice while the dashboard, live feed and statistics keep
-working — the data channel never depends on the map.
+the map area shows a clear failure notice while the band, the Top lists and the live feed
+keep working — the data channel never depends on the map.
 
 **Look.** The map follows the T-Pot 24.04.2 landing page:
-- **Basemap:** the dark style (`static/styles/dark.json`) draws the water with a honeycomb
-  texture; the light style stays available through the theme toggle.
+- **Basemap:** the dark style (`static/styles/dark.json`, the only style) draws the water
+  with a honeycomb texture.
 - **Families:** every protocol belongs to one of seven families. Each family has one colour,
   used for arcs and dots: `shell` (Remote shell), `web`, `files` (Files &
   directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical) and
-  `other`. Map colours come only from `static/families.mjs`, never from the `color` field of
-  a message. The "Service Types" legend and the live feed of the current dashboard still use
-  the legacy per-protocol colours; the new UI replaces them with the families.
+  `other`. Map and UI colours come only from `static/families.mjs`, never from the `color`
+  field of a message.
 - **Country shading:** countries are shaded by their event count in the 24 h Pulse
   (`countries`). The shading crossfades into a density heatmap of the source coordinates
   when zooming in.
@@ -60,7 +125,7 @@ become HTML: popups take DOM nodes only.
 | `setPadding({ top, right, bottom, left })` | px covered by UI panels; the world view and country focus stay in the free area |
 | `focusCountry(iso)` / `flyTo({ lng, lat, zoom })` / `resetView()` | frames a country (returns `false` if unknown) / flies to a point / back to the automatic world view |
 | `setGlobe(on)` | globe or flat map |
-| `clear()` | the same as Clear Cache for the map |
+| `clear()` | removes arcs, dots, hives and the heat; the country shading stays (server numbers). Part of clearing the local cache |
 | `on(type, fn)` / `off(type, fn)` | events, see below |
 | `state()` | the current settings, for tests |
 
@@ -103,7 +168,7 @@ families; the data server, the Pulse and the demo all use it. Adding a protocol 
 in `PORT_MAP` and in `FAMILY_BY_PROTOCOL` in `tpot_catalog.py`, the same family entry in
 `static/families.mjs` (the parity fixture `tests/fixtures/family_by_protocol.json` is
 regenerated from the catalog and checked by both test suites), plus a colour in the legacy
-`service_rgb` table in `DataServer.py` (used by the old UI).
+`service_rgb` table in `DataServer.py` (sent as `color` for older clients; the UI ignores it).
 
 ### Local development (no Elasticsearch, no Redis, no Docker)
 ```sh
@@ -139,7 +204,7 @@ tools/check_all.sh --release     # additionally verifies the pinned full artefac
 ### Regenerating committed artefacts
 | Artefact | Command |
 |---|---|
-| `static/styles/{dark,light}.json` | `node tools/styles/generate_styles.mjs` |
+| `static/styles/dark.json` | `node tools/styles/generate_styles.mjs` |
 | `static/data/countries.geojson(.gz)` | `node tools/vendor_countries.mjs --rebuild` |
 | `static/vendor.lock` | `tools/vendor_frontend.sh --write-lock` |
 | SRI hashes in `index.html` | `python3 update_hashes.py` |
@@ -162,9 +227,6 @@ basemap tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contri
 sprite icons derived from MIT-licensed [tangrams/icons](https://github.com/tangrams/icons),
 [Noto Sans glyphs](https://github.com/protomaps/basemaps-assets) (OFL 1.1),
 [Natural Earth](https://github.com/nvkelso/natural-earth-vector) (public domain, country geometry),
-[Bootstrap](https://github.com/twbs/bootstrap/blob/main/LICENSE),
-[Chart.js](https://github.com/chartjs/Chart.js/blob/master/LICENSE.md),
 [Flagpack](https://github.com/Yummygum/flagpack-core/blob/main/LICENSE),
-[Font Awesome](https://github.com/FortAwesome/Font-Awesome/blob/7.x/LICENSE.txt),
-[Inter](https://github.com/rsms/inter/blob/master/LICENSE.txt),
-[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt).
+Atkinson Hyperlegible Next (OFL 1.1, from the [T-Pot](https://github.com/telekom-security/tpotce) landing page),
+[Russo One](https://github.com/google/fonts/blob/main/ofl/russoone/OFL.txt) (OFL 1.1).

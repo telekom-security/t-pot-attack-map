@@ -1,5 +1,16 @@
-/* static/map.css — map overlays: sensor hives. Colours are the spec 6.1
-   tokens (magenta #E20074, ink #000, glass #ECEFF9, comb lit #38001D). */
+/* static/map.css — map overlays: the attack canvas and the sensor hives. Colours are the
+   spec 6.1 tokens (magenta #E20074, ink #000, glass #ECEFF9, comb lit #38001D). */
+
+/* Overlay order over the basemap: arcs 2 < hives 3 < popups 4. */
+.attack-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.maplibregl-marker { z-index: 3; }
+.maplibregl-popup { z-index: 4; }
 
 /* No `position` here: the hive is the marker element itself, and
    .maplibregl-marker's position: absolute already anchors the label. */

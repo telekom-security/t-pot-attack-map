@@ -25,6 +25,14 @@ const check = (name, ok, detail = '') => {
 };
 // an evaluate that throws counts as a failed check, not a crashed run
 const safe = (promise) => promise.catch((e) => { console.log(`    (threw: ${e.message.split('\n')[0]})`); return false; });
+// the MapLibre attribution sits under the family chips, never on them
+const attribClear = (p) => safe(p.evaluate(() => {
+  const a = document.querySelector('.stage .maplibregl-ctrl-attrib')?.getBoundingClientRect();
+  const chips = [...document.querySelectorAll('#chips .chip')].map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0);
+  if (!a || chips.length === 0) return null;
+  const hits = chips.filter((c) => c.left < a.right && c.right > a.left && c.top < a.bottom && c.bottom > a.top).length;
+  return { attrib: [a.top, a.bottom].map(Math.round), chipsBottom: Math.round(Math.max(...chips.map((c) => c.bottom))), hits };
+}));
 const CORE_API = ['traffic', 'setCountryCounts', 'setLayers', 'setFilter', 'selectCountry', 'selectSource', 'sourceAt',
   'setPaused', 'setReducedMotion', 'openPopup', 'closePopup', 'clear', 'on', 'off', 'state',
   'setPadding', 'focusCountry', 'flyTo', 'resetView', 'setGlobe'];
@@ -132,6 +140,23 @@ const dotColours = await page.evaluate(async () => {
 check('6. dots use family colours only', dotColours.length === 0, dotColours.slice(0, 5).join(', '));
 check('6. a hive ripples on arrival',
   await page.waitForSelector('.hive.hive-ripple', { timeout: 10000 }).then(() => true, () => false));
+const stacking = await page.evaluate(() => {
+  const z = (el) => Number(getComputedStyle(el).zIndex) || 0;
+  const c = window.__attackRenderer.canvas, cs = getComputedStyle(c);
+  const popup = document.createElement('div');
+  popup.className = 'maplibregl-popup';
+  window.map.getContainer().append(popup);
+  const out = { position: cs.position, events: cs.pointerEvents, basemap: z(window.map.getCanvasContainer()),
+    arcs: z(c), hive: z(document.querySelector('.maplibregl-marker')), popup: z(popup) };
+  popup.remove();
+  return out;
+});
+check('6. arcs draw above the basemap, below hives and popups',
+  stacking.position === 'absolute' && stacking.events === 'none' &&
+  stacking.basemap < stacking.arcs && stacking.arcs < stacking.hive && stacking.hive < stacking.popup,
+  JSON.stringify(stacking));
+const attrib = await attribClear(page);
+check('6. the attribution sits under the chips', !!attrib && attrib.hits === 0, JSON.stringify(attrib));
 
 // 6b. the AttackMapCore facade
 check('6b. AttackMapCore exposes the API',
@@ -834,6 +859,7 @@ await page.close();
     top: Math.round(document.getElementById('top-panel').getBoundingClientRect().width),
   })));
   const hidden = !(await visible('#range-menu')) && !(await visible('.tools'));
+  const attrib19 = await attribClear(p19);
   await p19.waitForTimeout(4500);
   const toastOff = !(await visible('#toast'));
   await safe(p19.waitForFunction(() => !!window.__ui?.pulse('24h'), null, { timeout: 30000 }));
@@ -851,8 +877,9 @@ await page.close();
   const left = await p19.evaluate(() => ({ wall: document.body.classList.contains('wall'), search: location.search }));
   check('U19. wall mode',
     wall === true && toastOn && toastOff && hidden && !!look && look.total === '96px' && look.top === 480 &&
-    before === 'countries' && after === 'sources' && stale && !left.wall && !/kiosk/.test(left.search) && errors19.length === 0,
-    JSON.stringify({ wall, toastOn, toastOff, hidden, look, before, after, stale, left, errors: errors19.slice(0, 2) }));
+    before === 'countries' && after === 'sources' && stale && !left.wall && !/kiosk/.test(left.search) && errors19.length === 0 &&
+    !!attrib19 && attrib19.hits === 0,
+    JSON.stringify({ wall, toastOn, toastOff, hidden, look, before, after, stale, left, attrib19, errors: errors19.slice(0, 2) }));
   await p19.close();
 }
 
@@ -876,8 +903,9 @@ await page.close();
     const seen = (n) => !!n && n.checkVisibility() && n.getBoundingClientRect().width > 0;
     const chips = document.getElementById('chips');
     const small = [...document.querySelectorAll('#top button, #sheet button')].filter(seen).map((b) => {
-      const r = b.getBoundingClientRect();
-      return r.width < 44 || r.height < 44 ? `${b.id || b.className}:${Math.round(r.width)}x${Math.round(r.height)}` : null;
+      // whole pixels: a row mid feed-in (translateY) measures 43.99… px high
+      const r = b.getBoundingClientRect(), w = Math.round(r.width), ht = Math.round(r.height);
+      return w < 44 || ht < 44 ? `${b.id || b.className}:${w}x${ht}` : null;
     }).filter(Boolean);
     return {
       width: document.documentElement.scrollWidth,

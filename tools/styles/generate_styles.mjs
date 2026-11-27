@@ -2,7 +2,7 @@
 // tools/styles/generate_styles.mjs — generates the committed map styles
 // (HANDOFF-v2 §8.4, D5, D12). Development-time only; the output is committed.
 //
-//   node generate_styles.mjs            regenerate static/styles/{dark,light}.json
+//   node generate_styles.mjs            regenerate static/styles/dark.json (the only theme)
 //   node generate_styles.mjs --verify   regenerate to memory and diff against the
 //                                       committed files (offline; exits non-zero on drift)
 //
@@ -25,7 +25,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
 const OUT_DIR = join(ROOT, "static", "styles");
 
-const THEMES = { dark: "dark", light: "light" }; // style file -> namedFlavor()
+const THEMES = { dark: "dark" }; // style file -> namedFlavor()
 
 // T-Pot 24.04.2 tokens: ink #000000, deep #010E15, petrol #014463, mist #97B4D3.
 const INK = "#000000";
@@ -45,7 +45,6 @@ const FLAVOR_OVERRIDES = {
     state_label_halo: INK,
     subplace_label_halo: INK,
   },
-  light: {},
 };
 
 // dark only: labels stay off the attack overview, and the water carries the

@@ -776,12 +776,6 @@ static/basemaps/sprites/v4/dark.json	sha384-6CNe1ItAdO6O4ntvnvQYt4aYTX1YNa79Rub6
 static/basemaps/sprites/v4/dark.png	sha384-12KVXdXm/1WUDg9y9DVtn4B8IJjyUYrZ059ui++MMkARDrwC3UEqdxxj19zCLsm0	vendored	protomaps/basemaps-assets@028c18f7	-
 static/basemaps/sprites/v4/dark@2x.json	sha384-dZnGJ0O9HSun3Tk/DlSM1GUzBV1vm7evuqN1CUFw5Vv7g8JZZrtZmHiTsKEJ5QV4	vendored	protomaps/basemaps-assets@028c18f7	-
 static/basemaps/sprites/v4/dark@2x.png	sha384-yLrtt0pLdUYl1gTdPv7ba0P36hxXoLuuHIFuqXe+LztRhI+2I8jBWekiHpygfmmW	vendored	protomaps/basemaps-assets@028c18f7	-
-static/basemaps/sprites/v4/light.json	sha384-6CNe1ItAdO6O4ntvnvQYt4aYTX1YNa79Rub6faN7qiW8WVcKphZ5rO6e95JMmMgR	vendored	protomaps/basemaps-assets@028c18f7	-
-static/basemaps/sprites/v4/light.png	sha384-JWC4EJhu/t5ASsN2hCwxLEmjc43DJQgtQquvqQL4H/TjSPgeFMRqAkPULgPrGoGe	vendored	protomaps/basemaps-assets@028c18f7	-
-static/basemaps/sprites/v4/light@2x.json	sha384-dZnGJ0O9HSun3Tk/DlSM1GUzBV1vm7evuqN1CUFw5Vv7g8JZZrtZmHiTsKEJ5QV4	vendored	protomaps/basemaps-assets@028c18f7	-
-static/basemaps/sprites/v4/light@2x.png	sha384-hHNJloAHUaHga0g5jGqQGoywkxXoKN0d6wvKsTIsAebDE4RQeMzMzi2ErIB467vP	vendored	protomaps/basemaps-assets@028c18f7	-
-static/bootstrap.min.css	sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB	vendored	npm:bootstrap/dist/css/bootstrap.min.css	5.3.8
-static/chart.umd.js	sha384-hfkuqrKeWFmnTMWN31VWyoe8xgdTADD11kgxmdpx2uyE6j5Az5uZq6u6AKYYmAOw	vendored	npm:chart.js/dist/chart.umd.js	4.5.1
 static/choropleth.mjs	sha384-Ch5SPzg6dxHTpp5/qFoKzm5qU6RAsK45kyCo1UyErzRfLHddDPpj/kL0nkQnyuZN	local	repository source	-
 static/data/countries.geojson	sha384-qxk2k0gNbdtv0zCoXdp+fyhEVVhvpkUq8r5evd80H7F7xK6CUU7z0zJYxNajlE/B	generated	tools/vendor_countries.mjs	Natural Earth v5.1.2 50m admin-0 map units
 static/data/countries.geojson.gz	sha384-23Xo+DHTzEYZ6n1yYxXjB3Xv0jK5YOGuCWP+te+eb/sYvHRxCyPsm9ot2SKgdQWb	generated	tools/vendor_countries.mjs	Natural Earth v5.1.2 50m admin-0 map units
@@ -1038,35 +1032,13 @@ static/flags/YT.svg	sha384-hm+AJfYIY3/MGfHnu8ydLPIIxjA3UpF2AfhJFDZmWgGjuajFWNl9G
 static/flags/ZA.svg	sha384-DuaXum6rhlfIq5EsoPvLn2WVjtiOkfGdp0+eWTzn8InHhZ/IX9cTus5jAd+nf1GI	vendored	Yummygum/flagpack-core@v2.1.0 (svg/l)	2.1.0
 static/flags/ZM.svg	sha384-5T3rULf3krPiRDv1B3Xz09CFHGKzHrHwmCMvTNIt8AZYpy7hlifQErdgeyhjkoW+	vendored	Yummygum/flagpack-core@v2.1.0 (svg/l)	2.1.0
 static/flags/ZW.svg	sha384-y0yonaezG5HP8R1BeETGgdS1Ss2lKcRVLsFqiawhlLFmr+p2BCHUSz6z9a/WPG1v	vendored	Yummygum/flagpack-core@v2.1.0 (svg/l)	2.1.0
-static/fontawesome/css/all.min.css	sha384-qrALq7+6jBOZIQsNnT6xGkMDru64qD6uTlDra39xrt2SoXl4pO3FX6Roz/RpR/BS	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-brands-400.ttf	sha384-z6ErMQpm9VO+PSzFwaRYqupTfPdf/8FqehfXiAegd1OsCVEwyxGfXRitsOAlSwL8	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-brands-400.woff2	sha384-QSzlW1NKpLQ4F3Vyt5v6/78tJC+q3tbKZBx6mmL4357XJJMQwKo3s0VxJ0Fp8l78	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-regular-400.ttf	sha384-U8lQh2H28bJCCd0UDMYkUilXo/MkC+X4bagXkhsKG7nSiMTjR7PXEol7FOqOfiRv	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-regular-400.woff2	sha384-78Wu/Ea/cmf/TbrN4bDVNmemhBWOSesv4mzA40dUVsj9Hb5E2CTaukY/7qGGVmBg	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-solid-900.ttf	sha384-2VoAADNdfW/EPlkrhW8xHXpt8CCvqmFA3HH12T2EfU1VBBJfvTPNbKLxMk84zc5O	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-solid-900.woff2	sha384-TeBDWCQ2a4tojAZRcJzXsEgFI2EzW27W0GYt9HIpqXdUiPIauuYxz9RpAgJM1x9+	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-v4compatibility.ttf	sha384-fy+FP2ydsiGfVpPo1oIsziMqzjK/YDNdc4+l8weogolQQFKATFndVcYagbZVMF8z	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/fa-v4compatibility.woff2	sha384-8KTmqdoloZhvcK32d80Lp8nxp3p7P6hdL/QoVw5cbuiay6wfLwRGcPwp6tdkAaBu	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/static/fonts/Inter-normal-300.woff2	sha384-xF/ZPLO2KarXbEpQJ9rsrheJxCRrBV5rU1jjBA80UdOHZybjlCkK14oirxe1FTC6	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/static/fonts/JetBrainsMono-normal-400.woff2	sha384-65ZACg0BrYSxrmYo3+1J56n+8OoKh+NBjQB0NKpmVDAqolMbkS4deR75LXMFGLgB	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fontawesome/webfonts/static/fonts/fonts.css	sha384-ovtzb2UXgscL2+QjQN83qZkrMRS4BYnVVJLZA8vN47dTbfSwGO8HpH1eXjQSm7mR	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/fonts/InterVariable-Italic.woff2	sha384-+pocGl6FOSWnp4EfCuCmR4FRG6NwOodWQT87ubcbauVYEZBIKjab2d+pHGSMiomy	vendored	rsms/inter (web woff2)	v4.1
-static/fonts/InterVariable.woff2	sha384-NDj3qtsUEjin1XBDZ9zwBRsJjDf51qDfUnZZfiNICq+3AWnh8dTXCRjW9qQHFnEK	vendored	rsms/inter (web woff2)	v4.1
-static/fonts/JetBrainsMono-Bold.woff2	sha384-dYEoBJwd80Ry1p0Wa4jkE/kvz9C8hP4GDVb578g0QRp/TJyPKLHQfKlG3i3uguXe	vendored	JetBrains/JetBrainsMono (webfonts)	v2.304
-static/fonts/JetBrainsMono-Regular.woff2	sha384-Q7P8LTSqU5heIrhzzG3SuJDn9fQ9qb9cjvjrvyYUe5xpePOJv4LcnBAXf3pRFM2J	vendored	JetBrains/JetBrainsMono (webfonts)	v2.304
 static/fonts/atkinson-hyperlegible-next-wght.woff2	sha384-qwCqcapWughnVbf07YLDeQU++SfxzuRXSPC149Wej5DPy+bIYqJfZ5xozvX0TNOo	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
-static/fonts/fonts.css	sha384-n138lt+vFMyu24Fv1itVvEQokyUNV3NNKUZNsuBW+omxRqQSOEShiH/5ymOzEV8r	generated	tools/vendor_frontend.sh --fonts	-
 static/fonts/russo-one-v16-latin-regular.woff2	sha384-cgvrpLGBBUFEp7IRRfXIp7ZBvkTA4HrMq5XIk7B9giUu1kVTS9RhcqeoNAUwxOEM	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
 static/images/favicon.png	sha384-Ai5s+fwvNeONqvpnl+g3fHCnPkzVg/vLpCLyeFyX5fU/ozhvrtBfha0wntYCC5bR	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
 static/licenses/atkinson-hyperlegible-next-OFL-1.1.txt	sha384-1IUqiiHoA1kX3wOFk+Zbe9veJD4rpViXi91sBl3Lq6C90H5LheISsP7EFxt+OrbT	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
 static/licenses/basemap-data-ODbL.txt	sha384-TWmOWqlOpCRyYWu6ZInjMoHjmbqzJfsXOqIFMmsQowYkbgkMLg6cnNKoxOTo2AC5	vendored	opendatacommons.org ODbL 1.0	-
-static/licenses/bootstrap-MIT.txt	sha384-WyeULmOarnkxIWJQ6Byifrdakj+J3Z1ONoIjyqqdmUvfwML66D4izPruHb7zDZbG	vendored	npm:bootstrap	5.3.8
-static/licenses/chartjs-MIT.txt	sha384-OkVNKEzJVHeD+74l3M5PpGUZo41MILTzZ1HFy8WjsWiTBQKiieUUB7mWw69IBHFS	vendored	npm:chart.js	4.5.1
 static/licenses/fflate-MIT.txt	sha384-HO7mPo60IMwWcRxP5AtntdcUzPBk/xicrj1nSbxjOKRVgREz/A2Z9XSCfp9VAmxB	vendored	npm:fflate	0.8.2
 static/licenses/flagpack-MIT.txt	sha384-ds9afgt4Cmm9fkyqo77UL5cHUElt7D7+6eEAbkkX3JoEnBStsRAZjNd0TFZmHAjj	vendored	Yummygum/flagpack-core	v2.1.0
-static/licenses/fontawesome-LICENSE.txt	sha384-dHmkmH9ZbM12WnNOxjZflqIjwiabPHoT1KF/1llp2rNTdVwz9MtoxGuXo4c28ZBx	vendored	npm:@fortawesome/fontawesome-free	7.3.1
-static/licenses/inter-OFL-1.1.txt	sha384-3Zd1nhFvzgIOPPgO6G7IBYgCapNGKd+YHzTPDhMMlAxY+zuq5GUP2IgCvdSmwShv	vendored	rsms/inter	v4.1
-static/licenses/jetbrains-mono-OFL-1.1.txt	sha384-ynCLgeEqC8RLJejDvBxhYcXL2FyvcIMeJpN/+YO6pqkFwUQucN8acmtOWKJNXUMi	vendored	JetBrains/JetBrainsMono	v2.304
 static/licenses/maplibre-BSD-3-Clause.txt	sha384-3Zf/f+K0L6bn+JFiUedpEU79XsEmWDOSzj/+j17JomfRWmlkO60ByjZbpgZkeRiL	vendored	npm:maplibre-gl	6.6.0
 static/licenses/natural-earth-TERMS.txt	sha384-I+L0dZWf8aNrZXwVdnpccwPrs+fHllCIB89K/j7dqhi326Y0N/YRNb+TrCDBOgab	vendored	nvkelso/natural-earth-vector	v5.1.2
 static/licenses/noto-OFL-1.1.txt	sha384-wymZC7wopvna5OncYBmtaHQUX5E8t+fQZGzbYNUuXejbUFl0vxNU+YQIExhoJRC/	vendored	protomaps/basemaps-assets@028c18f7	-
@@ -1082,7 +1054,6 @@ static/maplibre-gl.css	sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5
 static/maplibre-gl.mjs	sha384-Wf5cGlTLBG2VP5WNDIH9vAGdeiw2nYya5CpUWtPY2XXMoIhzjChL0DPEYddOuq2B	vendored	npm:maplibre-gl/dist/maplibre-gl.mjs	6.6.0
 static/pmtiles.mjs	sha384-rt1przjoT+WghNs8YSJN3lGpJAi7jd/R9ZKn3LOdEnBa+num0kppF4KjTVOCaTMp	generated	tools/vendor_frontend.sh --engine (npm:pmtiles/dist/esm/index.js, fflate import -> ./fflate.mjs)	4.5.0
 static/styles/dark.json	sha384-iMIxqzdg4SLpu0WzdASAX75ppHEwGhsjRgB4YKA/Kj6fVOkH6rUiVGVCJemna0j1	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
-static/styles/light.json	sha384-zeQN/U76iU71BKpJ3MQCBe0hvWrCaJTL8Ebe1R/EOB5D8rDaWfTqTbGhMTQwf+wv	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
 static/ui/band.mjs	sha384-himLQBpBiU2us0jL4ZsJGyD1Ad/IXYDTnss7KZWqnNh93G/lg0kSrV4pRl67zG2Y	local	repository source	-
 static/ui/cache.mjs	sha384-ix+Qp7RiwZd3mb1JRfPwOfOIwbEHe4Xue+rgsNUtTygRdomYKfHUBI746jKN5xSN	local	repository source	-
 static/ui/card.mjs	sha384-FmkQNG524Sips6D1LbfHmFlAoki/qg+OuD337qR9wkTvVsTtGPqqIAPurw1k9LV0	local	repository source	-
