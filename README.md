@@ -21,6 +21,38 @@ immutable GitHub release by `tools/fetch_basemap.sh` (see `docs/BASEMAP.md`).
 the map area shows a clear failure notice while the dashboard, live feed and statistics keep
 working — the data channel never depends on the map.
 
+### Messages and load
+`DataServer.py` publishes three message types to the Redis channel `attack-map-production`;
+`AttackMapServer.py` forwards every one of them to all WebSocket clients (`/websocket`):
+
+| Type | Content | Cadence |
+|---|---|---|
+| `Traffic` | one honeypot event (source, sensor, port, `protocol`, `honeypot`, …), now with its protocol `family` (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `other`) | as events arrive (polled every 0.5 s) |
+| `Stats` | event counts for 1m/1h/24h — kept for older clients, the new UI does not use it | every 10 s |
+| `Pulse` | one time range in one message: totals and the previous period, a slot series, top honeypot types, top sources, countries, services, families, sensors and per-country details | per range, see below |
+
+| Pulse range | Window | Slots | Overview every | Lists every |
+|---|---|---|---|---|
+| `24h` | last 24 h vs. the 24 h before | 48 × 30 min | 15 s | 60 s |
+| `1h` | last hour vs. the hour before | 60 × 1 min | 10 s | 30 s |
+| `1m` | last minute vs. the minute before | 30 × 2 s | 4 s | 10 s |
+
+The web server keeps the newest Pulse per range and replays it to every new client, so a
+fresh page is complete at once instead of after the next round.
+
+**Only while watched.** Pulse rounds run aggregations on Elasticsearch, so `DataServer.py`
+runs them only while someone is looking: `AttackMapServer.py` sets the Redis key
+`attack-map:viewers` (30 s TTL, refreshed every 10 s and on every new connection) while at
+least one WebSocket client is connected, and the Pulse loops pause while the key is missing.
+`Traffic` and `Stats` are not affected. A round that takes longer than half its cadence logs
+`[!] Pulse <range>: round took … s (every … s)` — a sign that Elasticsearch is overloaded.
+
+**Shared catalog.** `tpot_catalog.py` is the single source for the honeypot type list
+(`HONEYPOT_TYPES`, the same list as the T-Pot landing page), the port map and the protocol
+families; the data server, the Pulse and the demo all use it. Adding a protocol means an entry
+in `PORT_MAP` and in `FAMILY_BY_PROTOCOL` in `tpot_catalog.py`, plus a colour in the legacy
+`service_rgb` table in `DataServer.py` (used by the old UI).
+
 ### Local development (no Elasticsearch, no Redis, no Docker)
 ```sh
 tools/fetch_basemap.sh --preset dev        # world z0-4 extract of the pinned artefact (a few MB)
@@ -29,6 +61,8 @@ python3 AttackMapServer.py --demo          # deterministic synthetic events
 ```
 Demo flags: `--demo-seed N` (default 42), `--demo-rate R` (events/s, default 2),
 `--demo-burst N`, `--demo-scenario basic|antimeridian|single-location|flood`.
+Demo mode also sends `Pulse` messages for all three ranges, built from a seeded 48 h synthetic
+history that every demo event is counted into.
 The server listens on `127.0.0.1` by default (`--host`); the T-Pot container starts it
 with `--host 0.0.0.0` explicitly so nginx can reach it on the docker network.
 Demo mode is **CLI-only, never a default and never enabled via environment variable**; every
