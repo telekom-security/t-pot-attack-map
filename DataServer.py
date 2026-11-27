@@ -3,11 +3,13 @@ import datetime
 import json
 import time
 import os
+import threading
 import pytz
 import redis
 from elasticsearch import Elasticsearch
 from tzlocal import get_localzone
 
+from pulse import RANGES, PulseRange, make_search, make_viewers
 from tpot_catalog import HONEYPOT_TYPES, PORT_MAP, family_of, port_to_type  # noqa: F401
 
 # Configuration defaults (override via CLI flags, HANDOFF-v2 D21)
@@ -474,6 +476,20 @@ def check_connections():
     
     return True
 
+def start_pulse(es_url, redis_host, stop=None):
+    """Start one Pulse thread per range with their own ES and Redis clients."""
+    stop = stop or threading.Event()
+    search = make_search(Elasticsearch(es_url))
+    client = redis.StrictRedis(host=redis_host, port=6379, db=0)
+    viewers = make_viewers(client)
+    threads = []
+    for key, r in RANGES.items():
+        worker = PulseRange(r, search, lambda s: client.publish(redis_channel, s), viewers)
+        thread = threading.Thread(target=worker.run, args=(stop,), name=f"pulse-{key}", daemon=True)
+        thread.start()
+        threads.append(thread)
+    return threads
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=version)
     parser.add_argument('--redis-host', default=DEFAULT_REDIS_HOST,
@@ -491,6 +507,7 @@ if __name__ == '__main__':
 
     # Check both connections on startup
     check_connections()
+    start_pulse(cli_args.es_url, redis_ip)
     print("[*] Starting data server...\n")
     
     try:

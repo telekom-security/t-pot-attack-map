@@ -6,8 +6,10 @@ Stdlib-only at import time; DataServer runs the bodies with
 
 import datetime
 import ipaddress
+import json
 import math
 import re
+import time
 from dataclasses import dataclass
 
 from tpot_catalog import FAMILIES, HONEYPOT_TYPES, family_of, port_to_type
@@ -32,6 +34,14 @@ RANGES = {
 }
 
 INDEX = "logstash-*"
+
+VIEWERS_KEY = "attack-map:viewers"
+VIEWERS_TTL_S = 30
+VIEWERS_REFRESH_S = 10
+PAUSE_POLL_S = 1.0
+REQUEST_TIMEOUT_S = 10
+REPLAY_FACTOR = 3
+DETAIL_COUNTRIES = 10
 
 
 def _types():
@@ -402,3 +412,106 @@ def build_pulse(r, overview, lists, at, lists_at, demo=False):
         **{key: lists[key] for key in LIST_KEYS},
         "demo": bool(demo),
     }
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def make_search(es):
+    client = es.options(request_timeout=REQUEST_TIMEOUT_S)
+
+    def search(body):
+        resp = client.search(index=INDEX, **body)
+        return getattr(resp, "body", resp)
+
+    return search
+
+
+def make_viewers(client):
+    def viewers():
+        try:
+            return client.exists(VIEWERS_KEY) > 0
+        except Exception:
+            return False
+
+    return viewers
+
+
+def fetch_lists(search, r):
+    countries = parse_countries(search(countries_query(r)))
+    isos = [c["iso"] for c in countries[:DETAIL_COUNTRIES]]
+    details = parse_details(search(details_query(r, isos)), r) if isos else {}
+    top_sources = parse_sources(search(sources_query(r)))
+    services, families = parse_services(search(services_query(r)))
+    sensors = parse_sensors(search(sensors_query(r)))
+    return {
+        "top_sources": top_sources,
+        "countries": countries,
+        "services": services,
+        "families": families,
+        "sensors": sensors,
+        "details": details,
+    }
+
+
+class PulseRange:
+    """One range's round loop: overview every r.every, lists every r.lists, only while watched."""
+
+    def __init__(self, r, search, publish, viewers, clock=time.monotonic, now=utc_now, log=print):
+        self.r = r
+        self.search = search
+        self.publish = publish
+        self.viewers = viewers
+        self.clock = clock
+        self.now = now
+        self.log = log
+        self.lists = None
+        self.lists_at = None
+        self.next_lists = None
+        self.failing = False
+        self.lists_failing = False
+
+    def _lists_due(self):
+        return self.lists is None or self.next_lists is None or self.clock() >= self.next_lists
+
+    def _fetch_lists(self, start):
+        try:
+            lists = fetch_lists(self.search, self.r)
+        except Exception as exc:
+            self.next_lists = None
+            if not self.lists_failing:
+                self.log(f"[ ] Pulse {self.r.key}: lists failed ({type(exc).__name__}), keeping the last lists")
+                self.lists_failing = True
+            return
+        self.lists, self.lists_at, self.next_lists = lists, self.now(), start + self.r.lists
+        if self.lists_failing:
+            self.log(f"[*] Pulse {self.r.key}: lists recovered")
+            self.lists_failing = False
+
+    def step(self):
+        if not self.viewers():
+            self.next_lists = None
+            return PAUSE_POLL_S
+        start = self.clock()
+        try:
+            overview = parse_overview(self.search(overview_query(self.r)), self.r)
+            if self._lists_due():
+                self._fetch_lists(start)
+            self.publish(json.dumps(build_pulse(self.r, overview, self.lists, self.now(), self.lists_at)))
+        except Exception as exc:
+            if not self.failing:
+                self.log(f"[ ] Pulse {self.r.key}: round failed ({type(exc).__name__}), keeping the last Pulse")
+                self.failing = True
+        else:
+            if self.failing:
+                self.log(f"[*] Pulse {self.r.key}: recovered")
+                self.failing = False
+        duration = self.clock() - start
+        if duration > self.r.every / 2:
+            self.log(f"[!] Pulse {self.r.key}: round took {duration:.1f} s (every {self.r.every} s)")
+        return max(0.0, start + self.r.every - self.clock())
+
+    def run(self, stop):
+        while not stop.is_set():
+            stop.wait(self.step())

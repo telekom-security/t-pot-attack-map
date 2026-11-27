@@ -140,5 +140,23 @@ class TestCatalogInDataServer(unittest.TestCase):
         self.assertEqual(published["color"], "#FF9800")
 
 
+class TestStartPulse(unittest.TestCase):
+    @patch("pulse.PulseRange.run")
+    @patch("DataServer.redis.StrictRedis")
+    @patch("DataServer.Elasticsearch")
+    def test_start_pulse_uses_own_clients(self, es_cls, redis_cls, run):
+        with patch("DataServer.es") as global_es, patch("DataServer.connect_redis") as global_redis:
+            threads = DataServer.start_pulse("http://es.example:9200", "redis.example")
+            for t in threads:
+                t.join(1)
+        self.assertEqual([t.name for t in threads], ["pulse-24h", "pulse-1h", "pulse-1m"])
+        self.assertTrue(all(t.daemon for t in threads))
+        es_cls.assert_called_once_with("http://es.example:9200")
+        redis_cls.assert_called_once_with(host="redis.example", port=6379, db=0)
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(global_es.mock_calls, [])
+        global_redis.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
