@@ -1053,7 +1053,11 @@ static/fonts/InterVariable-Italic.woff2	sha384-+pocGl6FOSWnp4EfCuCmR4FRG6NwOodWQ
 static/fonts/InterVariable.woff2	sha384-NDj3qtsUEjin1XBDZ9zwBRsJjDf51qDfUnZZfiNICq+3AWnh8dTXCRjW9qQHFnEK	vendored	rsms/inter (web woff2)	v4.1
 static/fonts/JetBrainsMono-Bold.woff2	sha384-dYEoBJwd80Ry1p0Wa4jkE/kvz9C8hP4GDVb578g0QRp/TJyPKLHQfKlG3i3uguXe	vendored	JetBrains/JetBrainsMono (webfonts)	v2.304
 static/fonts/JetBrainsMono-Regular.woff2	sha384-Q7P8LTSqU5heIrhzzG3SuJDn9fQ9qb9cjvjrvyYUe5xpePOJv4LcnBAXf3pRFM2J	vendored	JetBrains/JetBrainsMono (webfonts)	v2.304
+static/fonts/atkinson-hyperlegible-next-wght.woff2	sha384-qwCqcapWughnVbf07YLDeQU++SfxzuRXSPC149Wej5DPy+bIYqJfZ5xozvX0TNOo	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
 static/fonts/fonts.css	sha384-n138lt+vFMyu24Fv1itVvEQokyUNV3NNKUZNsuBW+omxRqQSOEShiH/5ymOzEV8r	generated	tools/vendor_frontend.sh --fonts	-
+static/fonts/russo-one-v16-latin-regular.woff2	sha384-cgvrpLGBBUFEp7IRRfXIp7ZBvkTA4HrMq5XIk7B9giUu1kVTS9RhcqeoNAUwxOEM	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
+static/images/favicon.png	sha384-Ai5s+fwvNeONqvpnl+g3fHCnPkzVg/vLpCLyeFyX5fU/ozhvrtBfha0wntYCC5bR	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
+static/licenses/atkinson-hyperlegible-next-OFL-1.1.txt	sha384-1IUqiiHoA1kX3wOFk+Zbe9veJD4rpViXi91sBl3Lq6C90H5LheISsP7EFxt+OrbT	vendored	telekom-security/tpotce@9efac144 (landing assets)	-
 static/licenses/basemap-data-ODbL.txt	sha384-TWmOWqlOpCRyYWu6ZInjMoHjmbqzJfsXOqIFMmsQowYkbgkMLg6cnNKoxOTo2AC5	vendored	opendatacommons.org ODbL 1.0	-
 static/licenses/bootstrap-MIT.txt	sha384-WyeULmOarnkxIWJQ6Byifrdakj+J3Z1ONoIjyqqdmUvfwML66D4izPruHb7zDZbG	vendored	npm:bootstrap	5.3.8
 static/licenses/chartjs-MIT.txt	sha384-OkVNKEzJVHeD+74l3M5PpGUZo41MILTzZ1HFy8WjsWiTBQKiieUUB7mWw69IBHFS	vendored	npm:chart.js	4.5.1
@@ -1067,6 +1071,7 @@ static/licenses/natural-earth-TERMS.txt	sha384-I+L0dZWf8aNrZXwVdnpccwPrs+fHllCIB
 static/licenses/noto-OFL-1.1.txt	sha384-wymZC7wopvna5OncYBmtaHQUX5E8t+fQZGzbYNUuXejbUFl0vxNU+YQIExhoJRC/	vendored	protomaps/basemaps-assets@028c18f7	-
 static/licenses/pmtiles-BSD-3-Clause.txt	sha384-RFnPkbKvGmFvmD0ZeHlat3oWwnF4Ha8FkHvetb4gsTm80zwFnP96iUNTyTfPQ2Yx	vendored	npm:pmtiles	4.5.0
 static/licenses/protomaps-basemaps-BSD-3-Clause.txt	sha384-ZuGrJCUkc1XtwyFVYXyDjId+QAjZw9yqjP9PBUDuBQ8TM2xpQoUraUF/IqSQ/5kI	vendored	npm:@protomaps/basemaps	5.7.2
+static/licenses/russo-one-OFL-1.1.txt	sha384-PxWpzqBYneBrPrJSvHryDCJAxNxLfWIHUPMa5nh+uPfi3zrZFIskOp2Cl3YAEKl7	vendored	google/fonts@50268007 (ofl/russoone)	-
 static/licenses/tangram-icons-MIT.txt	sha384-qP02QaMIdkKOZ7dPBq2N00kk1euPBV5aclL+kNg2dk6IBesHVhWIGG4GEYWh+sKV	vendored	tangrams/icons@92510779	-
 static/live-filter.mjs	sha384-Yk7UoDKY3ryU1/hT4+vQ8UoL136ErQgQ4liZCEyApWcFQy2ux0xks5weaNHDqi3F	local	repository source	-
 static/map-boot.mjs	sha384-AScU/9GLzBrZAxf3GCgTgXcM3YcyYRS2LbrYqYuMm28tOeqq14p6aDu/W4DkP4ot	local	repository source	-

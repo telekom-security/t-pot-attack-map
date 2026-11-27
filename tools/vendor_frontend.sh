@@ -14,7 +14,9 @@
 #   --licenses        every §20 licence text
 #   --countries       delegates to: node tools/vendor_countries.mjs --rebuild
 #   --legacy          Bootstrap CSS / Chart.js / Font Awesome at the §6.4 pins (WP8)
-#   --fonts           Inter v4.1 + JetBrains Mono v2.304 re-vendor (WP8)
+#   --fonts           Inter v4.1 + JetBrains Mono v2.304 re-vendor (WP8), plus the
+#                     T-Pot landing fonts (Atkinson Hyperlegible Next, Russo One)
+#                     and favicon from tpotce @ the pinned commit
 #   --flags           verify/re-vendor static/flags against Flagpack v2.1.0 (WP8)
 #   --write-lock      (re)write static/vendor.lock from the current tree
 #   --all             engine + basemap-assets + licenses + countries + write-lock
@@ -51,6 +53,8 @@ JBMONO_TAG=v2.304
 FLAGPACK_TAG=v2.1.0
 NATURAL_EARTH_TAG=v5.1.2              # geometry pin lives in tools/vendor_countries.mjs
 TANGRAM_ICONS_COMMIT=92510779634f4a006c61ea70e50cb8c52c765a81
+TPOTCE_COMMIT=9efac144f8841fd97537a44acdf2bca242c6a553          # tpotce dev-24.04.2 landing assets
+GOOGLE_FONTS_COMMIT=5026800714d07231937d92eb4cceabf06e05d74e    # Russo One OFL text (tpotce ships none)
 # licence-text pins for packages whose npm tarball ships no licence file:
 PMTILES_REPO_COMMIT=182d5b3cfdc2f5a6adbc54630c612da2f6086bdd
 PROTOMAPS_BASEMAPS_REPO_COMMIT=a50c699adc60a45c899971b1e11275e61f13bfbf
@@ -166,6 +170,10 @@ do_licenses() {
   install_file "$TMPD/jb.txt" "$L/jetbrains-mono-OFL-1.1.txt"
   fetch "https://raw.githubusercontent.com/Yummygum/flagpack-core/${FLAGPACK_TAG}/LICENSE" "$TMPD/flag.txt"
   install_file "$TMPD/flag.txt" "$L/flagpack-MIT.txt"
+  fetch "https://raw.githubusercontent.com/telekom-security/tpotce/${TPOTCE_COMMIT}/docker/nginx/dist/html/assets/fonts/OFL-atkinson-hyperlegible-next.txt" "$TMPD/atkinson.txt"
+  install_file "$TMPD/atkinson.txt" "$L/atkinson-hyperlegible-next-OFL-1.1.txt"
+  fetch "https://raw.githubusercontent.com/google/fonts/${GOOGLE_FONTS_COMMIT}/ofl/russoone/OFL.txt" "$TMPD/russo.txt"
+  install_file "$TMPD/russo.txt" "$L/russo-one-OFL-1.1.txt"
 }
 
 do_countries() {
@@ -236,6 +244,15 @@ do_fonts() {
 }
 CSS
   echo "  regenerated: $STATIC/fonts/fonts.css"
+
+  echo "[*] Vendoring the T-Pot landing fonts and favicon (tpotce $TPOTCE_COMMIT)..."
+  T="https://raw.githubusercontent.com/telekom-security/tpotce/${TPOTCE_COMMIT}/docker/nginx/dist/html/assets"
+  for f in atkinson-hyperlegible-next-wght.woff2 russo-one-v16-latin-regular.woff2; do
+    fetch "$T/fonts/$f" "$TMPD/$f"
+    install_file "$TMPD/$f" "$STATIC/fonts/$f"
+  done
+  fetch "$T/icons/favicon.png" "$TMPD/favicon.png"
+  install_file "$TMPD/favicon.png" "$STATIC/images/favicon.png"
 }
 
 do_flags() {
@@ -270,6 +287,7 @@ do_write_lock() {
   FONTAWESOME_VERSION="$FONTAWESOME_VERSION" INTER_TAG="$INTER_TAG" \
   JBMONO_TAG="$JBMONO_TAG" FLAGPACK_TAG="$FLAGPACK_TAG" \
   NATURAL_EARTH_TAG="$NATURAL_EARTH_TAG" TANGRAM_ICONS_COMMIT="$TANGRAM_ICONS_COMMIT" \
+  TPOTCE_COMMIT="$TPOTCE_COMMIT" GOOGLE_FONTS_COMMIT="$GOOGLE_FONTS_COMMIT" \
   python3 - <<'PY'
 import base64, hashlib, os, sys
 from pathlib import Path
@@ -282,9 +300,13 @@ def sri(p: Path) -> str:
     return "sha384-" + base64.b64encode(hashlib.sha384(p.read_bytes()).digest()).decode()
 
 records = []
+seen = set()
 
 def add(path: Path, prov, source, version):
     rel = path.relative_to(root).as_posix()
+    if rel in seen:  # the first, most specific record wins over a later broad glob
+        return
+    seen.add(rel)
     records.append((rel, sri(path), prov, source, version))
 
 def add_glob(base: Path, pattern, prov, source, version):
@@ -328,6 +350,12 @@ for name in ("map-boot.mjs", "attack-geometry.mjs", "attack-renderer.mjs", "fami
     p = static / name
     if p.exists(): add(p, "local", "repository source", "-")
 
+# --- T-Pot landing assets (tpotce dev-24.04.2) ---
+landing = f"telekom-security/tpotce@{E['TPOTCE_COMMIT'][:8]} (landing assets)"
+add_glob(static, "fonts/atkinson-*", "vendored", landing, "-")
+add_glob(static, "fonts/russo-one-*", "vendored", landing, "-")
+add_glob(static, "images/favicon.png", "vendored", landing, "-")
+
 # --- licences ---
 lic_src = {
     "maplibre-BSD-3-Clause.txt": ("npm:maplibre-gl", E["MAPLIBRE_VERSION"]),
@@ -344,6 +372,8 @@ lic_src = {
     "inter-OFL-1.1.txt": ("rsms/inter", E["INTER_TAG"]),
     "jetbrains-mono-OFL-1.1.txt": ("JetBrains/JetBrainsMono", E["JBMONO_TAG"]),
     "flagpack-MIT.txt": ("Yummygum/flagpack-core", E["FLAGPACK_TAG"]),
+    "atkinson-hyperlegible-next-OFL-1.1.txt": (landing, "-"),
+    "russo-one-OFL-1.1.txt": (f"google/fonts@{E['GOOGLE_FONTS_COMMIT'][:8]} (ofl/russoone)", "-"),
 }
 for name, (src, ver) in lic_src.items():
     p = static / "licenses" / name
