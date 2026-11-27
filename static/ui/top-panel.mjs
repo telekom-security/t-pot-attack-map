@@ -36,9 +36,10 @@ export function footText(entry, now) {
 }
 
 /** root: #top-panel. now() is the app's clock. onRow(tab, row, button, event) on a row click;
- *  onHover(tab, row) when the pointer enters a row, onHover(null) when it leaves.
- *  -> { render(entry), tick(), focusTab(), tabs() -> { list, tab, names } of the tabs on screen } */
-export function mountTopPanel(root, { store, now = Date.now, onRow, onHover } = {}) {
+ *  onHover(tab, row) when the pointer enters a row, onHover(null) when it leaves; folded(state):
+ *  whether the panel is folded (the layout may decide when topCollapsed is null).
+ *  -> { render(entry), tick(), focusTab(), refold(), tabs() -> { list, tab, names } of the tabs on screen } */
+export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, folded = (s) => s.topCollapsed === true } = {}) {
   const title = root.querySelector('#top-title');
   const fold = root.querySelector('#top-collapse');
   const foldIcon = fold.querySelector('use');
@@ -168,7 +169,7 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover } = 
     foldIcon.setAttribute('href', on ? '#i-down' : '#i-up');
   }
 
-  fold.addEventListener('click', () => store.set({ topCollapsed: !store.get().topCollapsed }));
+  fold.addEventListener('click', () => store.set({ topCollapsed: !folded(store.get()) }));
 
   function render(next = entry) {
     entry = next;
@@ -184,10 +185,10 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover } = 
   }
 
   store.subscribe((state, keys) => {
-    if (keys.includes('topCollapsed')) setFolded(state.topCollapsed === true);
+    if (keys.includes('topCollapsed') || keys.includes('kiosk')) setFolded(folded(state));
     if (keys.includes('topTab') || keys.some((k) => Object.values(MATCH).some(([f]) => f === k))) render();
   });
-  setFolded(store.get().topCollapsed === true);
+  setFolded(folded(store.get()));
   render(null);
 
   return {
@@ -198,6 +199,8 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover } = 
     focusTab() {
       tabsEl.querySelector('[aria-selected="true"]')?.focus();
     },
+    /** after a change of screen size: the fold the layout decides for topCollapsed null */
+    refold: () => setFolded(folded(store.get())),
     tabs: () => ({ list: [...tabsEl.children].map((b) => b.dataset.tab), tab, names: TABS }),
   };
 }

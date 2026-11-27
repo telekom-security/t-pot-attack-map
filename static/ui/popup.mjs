@@ -40,8 +40,9 @@ export function sourceActions(ip, range, actions = {}) {
 }
 
 /** ip: the source; seen: session.ip(ip) | null; info24h: sourceInfo(24h Pulse, ip) | null;
- *  range: the selected range for the Kibana link. -> div.panel.popup | null */
-export function attackerPopup({ ip, seen = null, info24h = null, range = '24h', actions = {} }) {
+ *  range: the selected range for the Kibana link; onClose: a Close button for where no click
+ *  beside the popup closes it (the phone's sheet). -> div.panel.popup | null */
+export function attackerPopup({ ip, seen = null, info24h = null, range = '24h', actions = {}, onClose = null }) {
   const addr = ipOf(ip);
   if (addr === null) return null;
   const rep = repLabel(seen?.rep ?? info24h?.rep);
@@ -78,7 +79,10 @@ export function attackerPopup({ ip, seen = null, info24h = null, range = '24h', 
   return h('div', { className: 'panel popup', attrs: { role: 'dialog', 'aria-label': `Attacker ${addr}`, 'data-ip': addr } },
     h('div', { className: 'panel-head' },
       h('span', { className: 'ip-big', text: addr }),
-      rep ? h('span', { className: 'rep', text: rep }) : null),
+      rep ? h('span', { className: 'rep', text: rep }) : null,
+      typeof onClose === 'function'
+        ? h('button', { className: 'mini-button', attrs: { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close' }, on: { click: () => onClose() } }, icon('close'))
+        : null),
     h('dl', { className: 'kv' }, rows),
     h('div', { className: 'card-actions' }, sourceActions(addr, range, actions)));
 }

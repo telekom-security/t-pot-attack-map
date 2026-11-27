@@ -1,6 +1,6 @@
 // static/app.mjs — the page: state, the socket, the header, the band, the live feed, the family
 // chips, the filter bar, the attacker popup, the Top panel and the card in its slot, the analysis
-// drawer with the search, wall mode, and the map through window.AttackMapCore. map.js is a deferred classic script before this module, so the
+// drawer with the search, wall mode, the phone's bottom sheet, and the map through window.AttackMapCore. map.js is a deferred classic script before this module, so the
 // facade exists when this runs; the map itself may still be loading or may have failed, and the
 // page works either way.
 
@@ -23,6 +23,7 @@ import { countryModel, mountCard, sourceModel } from './ui/card.mjs';
 import { mountDrawer } from './ui/drawer.mjs';
 import { search } from './ui/search.mjs';
 import { mountWall } from './ui/wall.mjs';
+import { mountSheet } from './ui/sheet.mjs';
 import { discoverUrl } from './ui/kibana.mjs';
 import { setVar } from './ui/dom.mjs';
 
@@ -48,6 +49,12 @@ let skew = 0;   // test hook: moves the clock the staleness rules see
 const now = () => Date.now() + skew;
 const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
 const reducedMotion = () => settings.reduceMotion === 'on' || Boolean(motionQuery?.matches);
+const phoneQuery = window.matchMedia?.('(max-width: 767px)') ?? null;
+const tabletQuery = window.matchMedia?.('(min-width: 768px) and (max-width: 1279px)') ?? null;
+let phone = null;   // the layout on screen: true with the bottom sheet (applyLayout)
+// folded by choice, or on a tablet until a choice; never inside the phone's sheet or on a wall
+const topFolded = (s) => phone !== true && s.kiosk !== true &&
+  (s.topCollapsed === true || (s.topCollapsed === null && tabletQuery?.matches === true));
 
 function writeUrl(state) {
   const search = toSearch(state);
@@ -223,17 +230,26 @@ const popupActions = {
   },
 };
 
-/** The popup at the source's dot; without a dot (or without a map) the source card. */
+/** The popup at the source's dot; without a dot (or without a map) the source card. On a phone the
+ *  popup is the sheet's content, and a source picked on a card stays there as the source card. */
 function openSource(ip, opener = null) {
   const at = core?.sourceAt(ip) ?? null;
-  if (!at) {
+  if (!at || (phone && store.get().card !== null)) {
     openCard({ kind: 'source', ip }, opener);
     return;
   }
   const node = attackerPopup({
     ip, seen: session.ip(ip), info24h: sourceInfo(pulseFor('24h'), ip), range: store.get().range, actions: popupActions,
+    onClose: phone ? () => closePopup() : null,
   });
   if (!node) return;
+  if (phone) {
+    sheet.showContent(node);
+    popup = { ip, handle: null, opener, sheet: true };
+    store.set({ popup: ip });
+    syncSelection();
+    return;
+  }
   const handle = core.openPopup({ lng: at.lng, lat: at.lat }, node, { focus: opener !== null });
   if (!handle) return;
   popup = { ip, handle, opener };
@@ -248,7 +264,13 @@ function openSource(ip, opener = null) {
 
 function closePopup() {
   const opener = popup?.opener ?? null;
-  core?.closePopup();
+  if (popup?.sheet) {
+    popup = null;
+    store.set({ popup: null });
+    sheet.restore();
+  } else {
+    core?.closePopup();
+  }
   if (opener?.isConnected) opener.focus();
 }
 
@@ -270,6 +292,10 @@ function syncSelection() {
 
 // keyboard opens focus the card itself, so Tab goes on to its buttons and Space still pauses
 function openCard(next, opener = null) {
+  if (popup?.sheet) {   // the card takes the popup's place in the sheet
+    popup = null;
+    store.set({ popup: null });
+  }
   cardOpener = opener;
   if (topEl.contains(document.activeElement)) document.activeElement.blur();   // it hides
   store.set({ card: next });
@@ -312,6 +338,10 @@ function renderCard() {
   topEl.hidden = !cardEl.hidden || inDrawer;
   backLabel.textContent = inDrawer ? 'Analysis' : 'Top lists';
   $('card-back').title = inDrawer ? 'Back to the analysis' : 'Back to the Top lists';
+  if (phone) {
+    if (!cardEl.hidden) sheet.showContent(cardEl);
+    else if (!popup?.sheet) sheet.restore();
+  }
 }
 
 function showSensor(name, at = null) {
@@ -336,7 +366,7 @@ function previewRow(tab, row) {
   else syncSelection();
 }
 
-const topPanel = mountTopPanel(topEl, { store, now, onRow: onTopRow, onHover: previewRow });
+const topPanel = mountTopPanel(topEl, { store, now, onRow: onTopRow, onHover: previewRow, folded: topFolded });
 const card = mountCard(cardEl, {
   actions: {
     back: (keyboard) => closeCard(keyboard),
@@ -425,22 +455,33 @@ $('btn-wall').addEventListener('click', enterWall);
 
 // The camera keeps clear of the right-hand slot: the drawer (flush right, under the card it may
 // carry), else the card, else the Top panel unless it is folded.
-let padRight = null;
+function sidePadding() {
+  const inset = parseFloat(getComputedStyle(stage).getPropertyValue('--inset')) || 16;
+  if (!drawerEl.hidden) return { right: Math.round(drawerEl.getBoundingClientRect().width + inset), bottom: 0 };
+  const slot = !cardEl.hidden ? cardEl : !topEl.hidden && !topFolded(store.get()) ? topEl : null;
+  const width = slot ? slot.getBoundingClientRect().width : 0;
+  return { right: width > 0 ? Math.round(width + 2 * inset) : 0, bottom: 0 };
+}
+
+// On a phone it keeps clear of the sheet; a full sheet or the drawer covers the map, so the camera stays.
+let sheetPx = 0;
+let sheetSize = 'peek';
+function sheetPadding() {
+  if (!drawerEl.hidden || sheetSize === 'full') return null;
+  const box = stage.getBoundingClientRect();
+  const over = box.bottom - (window.innerHeight - sheetPx);   // the settled height, not the one mid-transition
+  return { right: 0, bottom: Math.round(Math.max(0, Math.min(box.height, over))) };
+}
+
+let pad = null;   // the padding last sent, as "right/bottom"
 function relayout(force = false) {
   setVar(drawerEl, '--drawer-top', `${Math.round($('top').getBoundingClientRect().bottom)}px`);
-  const inset = parseFloat(getComputedStyle(stage).getPropertyValue('--inset')) || 16;
-  let right = 0;
-  if (!drawerEl.hidden) {
-    right = Math.round(drawerEl.getBoundingClientRect().width + inset);
-  } else {
-    const { topCollapsed, kiosk } = store.get();   // a wall never folds the Top panel
-    const slot = !cardEl.hidden ? cardEl : !topEl.hidden && (topCollapsed !== true || kiosk) ? topEl : null;
-    const width = slot ? slot.getBoundingClientRect().width : 0;
-    right = width > 0 ? Math.round(width + 2 * inset) : 0;
-  }
-  if (!force && right === padRight) return;
-  padRight = right;
-  core?.setPadding({ right });
+  const next = phone ? sheetPadding() : sidePadding();
+  if (!next) return;
+  const key = `${next.right}/${next.bottom}`;
+  if (!force && key === pad) return;
+  pad = key;
+  core?.setPadding(next);
 }
 if (typeof ResizeObserver === 'function') {
   const observer = new ResizeObserver(() => relayout());
@@ -449,6 +490,63 @@ if (typeof ResizeObserver === 'function') {
   observer.observe(drawerEl);
   observer.observe($('top'));
 }
+
+// ---------- tablet and phone ----------
+
+const sheetEl = $('sheet');
+const sheet = mountSheet(sheetEl, {
+  store,
+  header: $('top'),
+  onHeight(px, size) {
+    sheetPx = px;
+    sheetSize = size;
+    setVar(stage, '--sheet-h', `${px}px`);   // the map controls stand on the sheet
+    relayout();
+  },
+});
+
+/** el goes into a slot of the sheet and back to the place it had in the page */
+function movable(el) {
+  const mark = document.createComment(` ${el.id} `);
+  el.before(mark);
+  return {
+    into(parent) { if (el.parentNode !== parent) parent.appendChild(el); },
+    back() { if (mark.nextSibling !== el) mark.after(el); },
+  };
+}
+const moves = [
+  [movable($('feed')), sheet.slots.live],
+  [movable($('chips')), sheet.slots.live],
+  [movable(topEl), sheet.slots.top],
+  [movable(cardEl), sheet.slots.content],
+  // the band's curve, which holds the fold button, is not shown on a phone
+  [movable($('band-fold')), document.querySelector('#band .band-in')],
+];
+
+function applyLayout() {
+  const on = phoneQuery?.matches === true;
+  if (on === phone) return;
+  phone = on;
+  if (on) {
+    if (popup) core?.closePopup();   // a floating popup has no place on a phone
+    for (const [m, slot] of moves) m.into(slot);
+  } else {
+    if (popup?.sheet) closePopup();
+    sheet.restore();
+    for (const [m] of moves) m.back();
+  }
+  sheetEl.hidden = !on;
+  if (on && !cardEl.hidden) sheet.showContent(cardEl);
+  sheet.refresh();
+  topPanel.refold();
+  relayout(true);
+}
+phoneQuery?.addEventListener?.('change', applyLayout);
+tabletQuery?.addEventListener?.('change', () => {
+  topPanel.refold();
+  relayout(true);
+});
+applyLayout();
 
 // ---------- state ----------
 

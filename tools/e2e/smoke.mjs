@@ -856,6 +856,84 @@ await page.close();
   await p19.close();
 }
 
+// U20. phone 390x844: a two-row header, the band without its curve, a bottom sheet with tabs that holds the
+// feed, the lists and the cards; tablet 1024x768: the Top panel starts folded and the feed shows 3 rows
+{
+  const ctx20 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p20 = await ctx20.newPage();
+  const errors20 = [];
+  p20.on('pageerror', (e) => errors20.push(e.message));
+  await p20.goto(BASE + '/', { waitUntil: 'load' });
+  await safe(p20.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 }));
+  await safe(p20.waitForFunction(() => document.querySelectorAll('#sheet #feed-rows > *').length > 0, null, { timeout: 15000 }));
+  const sheet = () => p20.evaluate(() => {
+    const s = document.getElementById('sheet');
+    const r = s?.getBoundingClientRect();
+    return s ? { h: Math.round(r.height), bottom: Math.round(r.bottom), size: s.dataset.size ?? null,
+      tab: s.querySelector('#sheet-tabs [aria-selected="true"]')?.dataset.tab ?? null } : null;
+  });
+  const layout = await safe(p20.evaluate(() => {
+    const seen = (n) => !!n && n.checkVisibility() && n.getBoundingClientRect().width > 0;
+    const chips = document.getElementById('chips');
+    const small = [...document.querySelectorAll('#top button, #sheet button')].filter(seen).map((b) => {
+      const r = b.getBoundingClientRect();
+      return r.width < 44 || r.height < 44 ? `${b.id || b.className}:${Math.round(r.width)}x${Math.round(r.height)}` : null;
+    }).filter(Boolean);
+    return {
+      width: document.documentElement.scrollWidth,
+      rows: document.querySelector('.brand').getBoundingClientRect().top < document.getElementById('range-menu').getBoundingClientRect().top,
+      curve: seen(document.querySelector('.band-chart')),
+      feed: !!document.querySelector('#sheet [data-slot="live"] #feed-rows > *') && seen(document.querySelector('#feed-rows > *')),
+      chips: seen(chips) && chips.scrollWidth > chips.clientWidth,
+      small: small.slice(0, 6),
+    };
+  }));
+  const peek = await safe(sheet());
+  await safe(p20.tap('#sheet-grab', { timeout: 5000 }));
+  await p20.waitForTimeout(400);
+  const half = await safe(sheet());
+  await safe(p20.tap('#sheet-tabs [data-tab="countries"]', { timeout: 5000 }));
+  const lists = await safe(p20.evaluate(() => !!document.querySelector('#sheet #top-panel') &&
+    document.getElementById('top-panel').checkVisibility() &&
+    document.querySelector('#top-tabs [aria-selected="true"]')?.dataset.tab === 'countries'));
+  await safe(p20.tap('#sheet-tabs [data-tab="live"]', { timeout: 5000 }));
+  await safe(p20.evaluate(() => {
+    window.AttackMapCore.clear();
+    window.map.fire('click', { point: window.map.project([10.4, 51.1]), lngLat: { lng: 10.4, lat: 51.1 } });
+  }));
+  await p20.waitForTimeout(400);
+  const card = await safe(p20.evaluate(() => {
+    const c = document.getElementById('card');
+    return { inSheet: !!c.closest('#sheet'), shown: c.checkVisibility(), title: c.querySelector('.card-title')?.textContent ?? null,
+      full: Math.round(innerHeight - document.getElementById('top').getBoundingClientRect().bottom) };
+  }));
+  const opened = await safe(sheet());
+  await p20.keyboard.press('Escape');
+  await p20.waitForTimeout(400);
+  const restored = await safe(sheet());
+  const cardGone = await safe(p20.evaluate(() => !document.getElementById('card').checkVisibility()));
+  check('U20. phone layout with a bottom sheet',
+    !!layout && layout.width <= 390 && layout.rows && !layout.curve && layout.feed && layout.chips && layout.small.length === 0 &&
+    !!peek && peek.h === 96 && peek.bottom === 844 && !!half && Math.abs(half.h - 422) <= 2 && half.tab === 'live' && lists &&
+    !!card && card.inSheet && card.shown && card.title === 'Germany' && !!opened && Math.abs(opened.h - card.full) <= 2 &&
+    !!restored && restored.size === 'half' && restored.tab === 'live' && cardGone && errors20.length === 0,
+    JSON.stringify({ layout, peek, half, lists, card, opened, restored, cardGone, errors: errors20.slice(0, 2) }));
+  await ctx20.close();
+
+  const t20 = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+  await t20.goto(BASE + '/', { waitUntil: 'load' });
+  await safe(t20.waitForFunction(() => document.querySelectorAll('#feed-rows > *').length >= 4, null, { timeout: 20000 }));
+  const tablet = await safe(t20.evaluate(() => ({
+    folded: document.getElementById('top-panel').classList.contains('collapsed'),
+    width: Math.round(document.getElementById('top-panel').getBoundingClientRect().width),
+    rows: [...document.querySelectorAll('#feed-rows > *')].filter((n) => n.checkVisibility()).length,
+    scroll: document.documentElement.scrollWidth,
+  })));
+  check('U20. tablet: the Top panel starts folded, the feed shows 3 rows',
+    !!tablet && tablet.folded && tablet.width === 360 && tablet.rows === 3 && tablet.scroll <= 1024, JSON.stringify(tablet));
+  await t20.close();
+}
+
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
   const noGl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2'] });

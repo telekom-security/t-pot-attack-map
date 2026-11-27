@@ -1,5 +1,5 @@
 // static/ui/menu.mjs — a header menu, ported from the landing page's menu.js: a button that opens a
-// list of choices (menuitemradio). Click, Enter, Space or the arrows open it, the arrows, Home and End
+// list of choices (menuitemradio) or of commands (menuitem). Click, Enter, Space or the arrows open it, the arrows, Home and End
 // move, Enter picks; Escape, Tab or a pointer outside close it. One menu is open at a time.
 
 const menus = [];
@@ -20,7 +20,8 @@ function listen() {
 /** root: the .menu element; onPick(value) runs when a choice is taken. -> { open(), close(focus), set(value), isOpen() } */
 export function createMenu(root, onPick = () => {}) {
   const button = root.querySelector('.menu-button');
-  const items = [...root.querySelectorAll('[role="menuitemradio"]')];
+  const items = [...root.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')];
+  const radios = items.filter((it) => it.getAttribute('role') === 'menuitemradio');
   const label = button.querySelector('.menu-label');
 
   const isOpen = () => root.classList.contains('open');
@@ -42,7 +43,7 @@ export function createMenu(root, onPick = () => {}) {
     },
     /** Shows a value as chosen, without calling onPick. */
     set(value) {
-      for (const it of items) {
+      for (const it of radios) {
         const on = it.getAttribute('data-value') === value;
         it.setAttribute('aria-checked', String(on));
         if (on && label) label.textContent = it.querySelector('.item-name')?.textContent ?? '';
