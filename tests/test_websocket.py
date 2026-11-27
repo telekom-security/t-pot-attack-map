@@ -108,6 +108,15 @@ class WebSocketHardeningTest(AioHTTPTestCase):
             self.assertEqual(resp.headers.get('Referrer-Policy'), 'no-referrer', path)
             await resp.release()
 
+    async def test_files_are_revalidated_so_sri_never_meets_a_stale_copy(self):
+        # index.html pins every script by hash; a heuristically cached old
+        # map.js next to a new index.html would be blocked by SRI
+        for path in ('/', '/static/map.js', '/static/app.mjs'):
+            resp = await self.client.get(path)
+            self.assertEqual(resp.status, 200, path)
+            self.assertEqual(resp.headers.get('Cache-Control'), 'no-cache', path)
+            await resp.release()
+
     async def test_csp_header_matches_meta_tag(self):
         # the header is read from index.html at import time — no drift possible
         resp = await self.client.get('/')

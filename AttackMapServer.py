@@ -77,6 +77,11 @@ async def security_headers(request, handler):
                                 CSP_HEADER + "; frame-ancestors 'self'")
     resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
     resp.headers.setdefault('Referrer-Policy', 'no-referrer')
+    # index.html pins every script by SRI hash: without this the browser may
+    # heuristically reuse an old map.js next to a new index.html after an
+    # update, and SRI blocks it. Revalidation via ETag costs a 304.
+    if isinstance(resp, web.FileResponse):
+        resp.headers.setdefault('Cache-Control', 'no-cache')
     return resp
 
 
