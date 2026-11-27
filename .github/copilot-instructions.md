@@ -126,7 +126,7 @@ Without Elasticsearch and Redis: `python3 AttackMapServer.py --demo` (seeded syn
 
 ## Performance Gotchas
 - **Elasticsearch query size**: 100 events per page, at most `MAX_EVENT_PAGES_PER_POLL` pages per poll (DataServer.py)
-- **Pulse load**: aggregations run only while watched; `[!] Pulse <range>: round took …` means a round needed more than half its cadence
+- **Pulse load**: aggregations run only while watched; `[!] Pulse <range>: round took …` means a successful round needed more than half its cadence; failures log once per outage
 - **Cache limits**: Max 10,000 events in IndexedDB ([dashboard.js](../static/dashboard.js#L14))
 - **Animation throttling**: Skip D3 animations when tab hidden (prevents memory bloat)
 - **Redis pubsub**: Single channel `attack-map-production`, all clients receive all events

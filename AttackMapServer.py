@@ -110,14 +110,19 @@ def remember_pulse(cache, data, now):
         return
     try:
         msg = json.loads(data)
-    except ValueError:
+    except (ValueError, RecursionError):
         return
     if not isinstance(msg, dict) or msg.get("type") != "Pulse":
         return
     rng, every = msg.get("range"), msg.get("every")
     if not isinstance(rng, str) or rng not in RANGES:
         return
-    if not isinstance(every, (int, float)) or isinstance(every, bool) or not math.isfinite(every) or every <= 0:
+    if not isinstance(every, (int, float)) or isinstance(every, bool) or every <= 0:
+        return
+    try:
+        if not math.isfinite(every):
+            return
+    except OverflowError:  # an int too large for a float
         return
     cache[rng] = (now, data, every)
 

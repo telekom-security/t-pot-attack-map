@@ -68,7 +68,8 @@ class PulseCacheTest(unittest.TestCase):
         for data in ("not json", '{"type":"Pulse"}', '{"type":"Pulse","range":"7d","every":4}',
                      '{"type":"Pulse","range":"1m","every":0}', '{"type":"Pulse","range":"1m","every":true}',
                      '{"type":"Pulse","range":["1m"],"every":4}', '{"type":"Traffic","honeypot":"Pulse"}',
-                     '["Pulse"]'):
+                     '["Pulse"]', '{"type":"Pulse","range":"1m","every":' + '9' * 400 + '}',
+                     '{"type":"Pulse","range":"1m","every":4,"x":' + '[' * 100000 + ']' * 100000 + '}'):
             remember_pulse(cache, data, now=1.0)
         self.assertEqual(cache, {})
 

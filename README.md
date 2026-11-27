@@ -44,8 +44,9 @@ fresh page is complete at once instead of after the next round.
 runs them only while someone is looking: `AttackMapServer.py` sets the Redis key
 `attack-map:viewers` (30 s TTL, refreshed every 10 s and on every new connection) while at
 least one WebSocket client is connected, and the Pulse loops pause while the key is missing.
-`Traffic` and `Stats` are not affected. A round that takes longer than half its cadence logs
-`[!] Pulse <range>: round took … s (every … s)` — a sign that Elasticsearch is overloaded.
+`Traffic` and `Stats` are not affected. A successful round that takes longer than half its cadence
+logs `[!] Pulse <range>: round took … s (every … s)` — a sign that Elasticsearch is overloaded;
+during an outage there is one failure line per range and one on recovery.
 
 **Shared catalog.** `tpot_catalog.py` is the single source for the honeypot type list
 (`HONEYPOT_TYPES`, the same list as the T-Pot landing page), the port map and the protocol

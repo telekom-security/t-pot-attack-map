@@ -473,13 +473,16 @@ class PulseRange:
         self.lists_failing = False
 
     def _lists_due(self):
-        return self.lists is None or self.next_lists is None or self.clock() >= self.next_lists
+        return self.next_lists is None or self.clock() >= self.next_lists
 
     def _fetch_lists(self, start):
         try:
             lists = fetch_lists(self.search, self.r)
         except Exception as exc:
-            self.next_lists = None
+            # a fast failure is retried next round; a slow one (likely a timeout) waits for the
+            # lists cadence, so an overloaded Elasticsearch is not handed the same aggregation every round
+            slow = self.clock() - start > self.r.every / 2
+            self.next_lists = start + self.r.lists if slow else None
             if not self.lists_failing:
                 self.log(f"[ ] Pulse {self.r.key}: lists failed ({type(exc).__name__}), keeping the last lists")
                 self.lists_failing = True
@@ -508,7 +511,8 @@ class PulseRange:
                 self.log(f"[*] Pulse {self.r.key}: recovered")
                 self.failing = False
         duration = self.clock() - start
-        if duration > self.r.every / 2:
+        # during an outage the failure line is the one log line; timeouts would repeat this every round
+        if duration > self.r.every / 2 and not self.failing and not self.lists_failing:
             self.log(f"[!] Pulse {self.r.key}: round took {duration:.1f} s (every {self.r.every} s)")
         return max(0.0, start + self.r.every - self.clock())
 

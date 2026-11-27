@@ -174,6 +174,22 @@ class PulseRangeTest(unittest.TestCase):
         self.assertIsNone(p["lists_at"])
         self.assertEqual(p["countries"], [])
 
+    def test_timeouts_during_an_outage_log_once(self):
+        w, search, published, clock = make(range_key="1m", cost={"overview": 10}, fail={"overview"})
+        for _ in range(4):
+            clock.advance(w.step())
+        self.assertEqual(w.test_logs, ["[ ] Pulse 1m: round failed (RuntimeError), keeping the last Pulse"])
+
+    def test_slow_failed_lists_wait_for_their_cadence(self):
+        w, search, published, clock = make(range_key="24h", cost={"countries": 10}, fail={"countries"})
+        for _ in range(4):
+            clock.advance(w.step())
+        self.assertEqual(search.kinds.count("countries"), 1)
+        self.assertEqual(len(published), 4)
+        clock.advance(w.step())
+        self.assertEqual(search.kinds.count("countries"), 2)
+        self.assertEqual(w.test_logs, ["[ ] Pulse 24h: lists failed (RuntimeError), keeping the last lists"])
+
     def test_viewer_back_after_pause_fetches_everything_at_once(self):
         w, search, published, clock = make()
         clock.advance(w.step())
