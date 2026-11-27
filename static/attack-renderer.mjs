@@ -32,6 +32,21 @@ export const TRAVEL_MS = 700;
 export const LIFETIME_MS = 1400;
 export const MAX_EVENTS = 300;   // flood fuse: hard cap, oldest dropped
 export const TRAIL_SAMPLES = 32;
+export const LINE_WIDTH = 2;
+export const OTHER_LINE_WIDTH = 1.25;
+export const GLOW_BLUR = 12;
+export const FLASH_MS = 600;          // reduced motion: one static flash per event
+export const FALLBACK_COLOR = '#7A7A85';
+
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+const safeColor = (c) => (typeof c === 'string' && HEX6.test(c) ? c : FALLBACK_COLOR);
+
+/** '#RRGGBB' -> 'rgba(r,g,b,alpha)'. Anything else uses FALLBACK_COLOR, so a
+ *  bad colour can never make CanvasGradient.addColorStop throw. */
+export function withAlpha(hex, alpha) {
+  const n = parseInt(safeColor(hex).slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
 
 function seedHash32(seed) {
   let h = (seed | 0) + 0x9e3779b9;
@@ -110,8 +125,21 @@ export class AttackRenderer {
     this.canvas = null;
     this.ctx = null;
     this.queue = [];          // RendererEvent list (§9.2), oldest first
+    this.reducedMotion = false;
+    this.globe = false;
     this._raf = 0;
     this._tick = this._tick.bind(this);
+  }
+
+  /** Reduced motion applies to events spawned afterwards: they flash once. */
+  setReducedMotion(on) {
+    this.reducedMotion = Boolean(on);
+  }
+
+  /** Globe mode: no world-copy offset at spawn, and back-side endpoints are
+   *  skipped frame by frame (the event stays queued and may rotate into view). */
+  setGlobe(on) {
+    this.globe = Boolean(on);
   }
 
   /** Attach to a MapLibre map. opts.canvas is for tests (no DOM in Node). */
@@ -151,7 +179,7 @@ export class AttackRenderer {
 
   /**
    * Accept a canonical AttackEvent (§9.2):
-   * {id, src:{lng,lat}, dst:{lng,lat}, color, protocol, spawnedAt, seed}.
+   * {id, src:{lng,lat}, dst:{lng,lat}, color, family?, protocol, spawnedAt, seed}.
    * The geographic choice (world copy) happens ONCE here and is
    * frozen for the event's lifetime (D15).
    */
@@ -166,7 +194,7 @@ export class AttackRenderer {
     // Europe-centred view, never visibly reaching its target pin.
     const dstLng = event.dst.lng;
     const centerLng = this.map.getCenter ? this.map.getCenter().lng : 0;
-    const worldCopyOffsetLng = chooseWorldCopy(event.src.lng, dstLng, centerLng);
+    const worldCopyOffsetLng = this.globe ? 0 : chooseWorldCopy(event.src.lng, dstLng, centerLng);
     if (this.queue.length >= MAX_EVENTS) this.queue.shift();   // drop the OLDEST
     this.queue.push({
       event,
@@ -176,6 +204,7 @@ export class AttackRenderer {
       // across frames: side and intensity both come from the seed (§9.2)
       bend: bendFromSeed(event.seed),
       arcIntensity: arcIntensityFromSeed(event.seed),
+      flash: this.reducedMotion,
       spawnedAt: this.clock(),
     });
     this._startLoop();
@@ -209,26 +238,40 @@ export class AttackRenderer {
   /**
    * Draw one frame at absolute time tMs. Explicit for tests (§17.5).
    * Per event: 2 map.project() calls with the FROZEN worldCopyOffsetLng, a
-   * 3.0.1 screen-space bend, a 32-sample trail, head dot and rings (§9.3/§9.4).
+   * 3.0.1 screen-space bend, a 32-sample gradient trail, a glowing head dot and
+   * rings (§9.3/§9.4). Reduced-motion events draw one static flash instead.
    */
   renderFrame(tMs) {
     if (!this.ctx || !this.map) return;
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-    // expire (<= 1.4 s lifetime)
-    this.queue = this.queue.filter((re) => tMs - re.spawnedAt < LIFETIME_MS);
+    // expire (<= 1.4 s lifetime, a flash after FLASH_MS)
+    this.queue = this.queue.filter((re) => tMs - re.spawnedAt < (re.flash ? FLASH_MS : LIFETIME_MS));
 
     for (const re of this.queue) {
-      const { event, dstLng, worldCopyOffsetLng, bend, arcIntensity } = re;
+      const { event, dstLng, worldCopyOffsetLng } = re;
       const t = tMs - re.spawnedAt;
+      const srcLng = event.src.lng + worldCopyOffsetLng;
+      const dstLngW = dstLng + worldCopyOffsetLng;
 
-      const S = this.map.project([event.src.lng + worldCopyOffsetLng, event.src.lat]);
-      const D = this.map.project([dstLng + worldCopyOffsetLng, event.dst.lat]);
+      // globe: an endpoint on the far side skips this frame only
+      if (this._occluded(srcLng, event.src.lat) || this._occluded(dstLngW, event.dst.lat)) continue;
+
+      const S = this.map.project([srcLng, event.src.lat]);
+      const D = this.map.project([dstLngW, event.dst.lat]);
       if (!Number.isFinite(S.x) || !Number.isFinite(S.y) ||
           !Number.isFinite(D.x) || !Number.isFinite(D.y)) continue;   // §9.3 degenerate case
 
-      const color = event.color || '#FF9800';
+      const color = safeColor(event.color);
+      const other = event.family === 'other';
+      const width = other ? OTHER_LINE_WIDTH : LINE_WIDTH;
+      const curve = this._curve(S, D, re);
+
+      if (re.flash) {
+        if (curve) this._fullTrail(ctx, curve.pts, S, D, color, width, 0.8 * (1 - t / FLASH_MS));
+        continue;
+      }
 
       // source ring: r 0 -> 50, alpha 1 -> 0, over 0-700 ms
       if (t < TRAVEL_MS) {
@@ -236,43 +279,8 @@ export class AttackRenderer {
         this._ring(ctx, S, 50 * p, 1 - p, color);
       }
 
-      const dx = D.x - S.x, dy = D.y - S.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist >= 1) {
-        // 3.0.1 bent midpoint (side and intensity frozen at spawn from the
-        // seed). 3.0.1 rendered d3.curveBasis through [S, mid, D], whose
-        // apex sits at 2/3 of the midpoint displacement; a quadratic Bézier
-        // apex sits at 1/2 of its control displacement — so the control
-        // point is the midpoint displacement scaled by 4/3 for an identical
-        // arc height. An emergency clamp (half the shorter viewport side)
-        // bounds only degenerate cases, not the normal 3.0.1 range.
-        const mid = calcMidpoint(S.x, S.y, D.x, D.y, bend, arcIntensity);
-        const M = { x: (S.x + D.x) / 2, y: (S.y + D.y) / 2 };
-        let ox = (mid.x - M.x) * (4 / 3);
-        let oy = (mid.y - M.y) * (4 / 3);
-        const el = this.map.getContainer ? this.map.getContainer() : null;
-        const maxOff = 0.5 * Math.min(el?.clientWidth || 800, el?.clientHeight || 600);
-        const offLen = Math.hypot(ox, oy);
-        if (offLen > maxOff) {
-          ox *= maxOff / offLen;
-          oy *= maxOff / offLen;
-        }
-        const C = { x: M.x + ox, y: M.y + oy };
-
-        // Sample the full curve once and accumulate segment lengths: the trail
-        // is revealed by ARC LENGTH, exactly like 3.0.1's stroke-dasharray /
-        // getPointAtLength animation — not by the Bézier parameter, whose
-        // speed is uneven on bent curves.
-        const pts = new Array(TRAIL_SAMPLES + 1);
-        const cum = new Array(TRAIL_SAMPLES + 1);
-        let total = 0;
-        for (let i = 0; i <= TRAIL_SAMPLES; i++) {
-          pts[i] = quadraticPoint(S, C, D, i / TRAIL_SAMPLES);
-          if (i > 0) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-          cum[i] = total;
-        }
-
+      if (curve) {
+        const { pts, cum, total } = curve;
         if (t < TRAVEL_MS) {
           // travel phase: reveal up to easedProgress * length, head dot at the tip
           const progress = easeCircleIn(Math.min(1, t / TRAVEL_MS));
@@ -295,17 +303,20 @@ export class AttackRenderer {
               break;
             }
           }
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = this._gradient(ctx, S, head, color);
+          ctx.lineWidth = width;
           ctx.globalAlpha = 0.8;
           ctx.stroke();
           ctx.globalAlpha = 1;
 
-          // head dot r = 6 at the tip
+          // head dot r = 6 at the tip, glowing in the family colour
           ctx.beginPath();
           ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
           ctx.fillStyle = color;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = other ? 0 : GLOW_BLUR;
           ctx.fill();
+          ctx.shadowBlur = 0;
         } else {
           // fade phase (700-1400 ms, 3.0.1 parity): the COMPLETED line stays
           // on screen and fades out (opacity 0.8 -> 0 with d3's default
@@ -313,16 +324,7 @@ export class AttackRenderer {
           // reaches the destination regardless of frame quantisation.
           const fadeP = Math.min(1, (t - TRAVEL_MS) / (LIFETIME_MS - TRAVEL_MS));
           const alpha = 0.8 * (1 - easeCubicInOut(fadeP));
-          if (alpha > 0.01) {
-            ctx.beginPath();
-            ctx.moveTo(pts[0].x, pts[0].y);
-            for (let i = 1; i <= TRAIL_SAMPLES; i++) ctx.lineTo(pts[i].x, pts[i].y);
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 2;
-            ctx.globalAlpha = alpha;
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-          }
+          if (alpha > 0.01) this._fullTrail(ctx, pts, S, D, color, width, alpha);
         }
       }
 
@@ -333,6 +335,67 @@ export class AttackRenderer {
         this._ring(ctx, D, 6 + 44 * p, 1 - p, color);
       }
     }
+  }
+
+  _occluded(lng, lat) {
+    return this.globe && Boolean(this.map.transform?.isLocationOccluded?.({ lng, lat }));
+  }
+
+  /** The sampled screen-space arc, or null when the endpoints coincide. */
+  _curve(S, D, { bend, arcIntensity }) {
+    if (Math.hypot(D.x - S.x, D.y - S.y) < 1) return null;
+    // 3.0.1 bent midpoint (side and intensity frozen at spawn from the
+    // seed). 3.0.1 rendered d3.curveBasis through [S, mid, D], whose
+    // apex sits at 2/3 of the midpoint displacement; a quadratic Bézier
+    // apex sits at 1/2 of its control displacement — so the control
+    // point is the midpoint displacement scaled by 4/3 for an identical
+    // arc height. An emergency clamp (half the shorter viewport side)
+    // bounds only degenerate cases, not the normal 3.0.1 range.
+    const mid = calcMidpoint(S.x, S.y, D.x, D.y, bend, arcIntensity);
+    const M = { x: (S.x + D.x) / 2, y: (S.y + D.y) / 2 };
+    let ox = (mid.x - M.x) * (4 / 3);
+    let oy = (mid.y - M.y) * (4 / 3);
+    const el = this.map.getContainer ? this.map.getContainer() : null;
+    const maxOff = 0.5 * Math.min(el?.clientWidth || 800, el?.clientHeight || 600);
+    const offLen = Math.hypot(ox, oy);
+    if (offLen > maxOff) {
+      ox *= maxOff / offLen;
+      oy *= maxOff / offLen;
+    }
+    const C = { x: M.x + ox, y: M.y + oy };
+
+    // Sample the full curve once and accumulate segment lengths: the trail
+    // is revealed by ARC LENGTH, exactly like 3.0.1's stroke-dasharray /
+    // getPointAtLength animation — not by the Bézier parameter, whose
+    // speed is uneven on bent curves.
+    const pts = new Array(TRAIL_SAMPLES + 1);
+    const cum = new Array(TRAIL_SAMPLES + 1);
+    let total = 0;
+    for (let i = 0; i <= TRAIL_SAMPLES; i++) {
+      pts[i] = quadraticPoint(S, C, D, i / TRAIL_SAMPLES);
+      if (i > 0) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      cum[i] = total;
+    }
+    return { pts, cum, total };
+  }
+
+  /** Transparent at the source, full colour at the far end. */
+  _gradient(ctx, from, to, color) {
+    const g = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+    g.addColorStop(0, withAlpha(color, 0));
+    g.addColorStop(1, color);
+    return g;
+  }
+
+  _fullTrail(ctx, pts, S, D, color, width, alpha) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i <= TRAIL_SAMPLES; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.strokeStyle = this._gradient(ctx, S, D, color);
+    ctx.lineWidth = width;
+    ctx.globalAlpha = alpha;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   _ring(ctx, at, r, alpha, color) {

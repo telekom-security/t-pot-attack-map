@@ -8,8 +8,10 @@ import {
   bendFromSeed,
   easeCubicInOut,
   quadraticPoint,
+  withAlpha,
   ARC_INTENSITY_MIN, ARC_INTENSITY_MAX,
-  MAX_EVENTS, TRAVEL_MS, LIFETIME_MS,
+  MAX_EVENTS, TRAVEL_MS, LIFETIME_MS, TRAIL_SAMPLES,
+  LINE_WIDTH, OTHER_LINE_WIDTH, GLOW_BLUR, FLASH_MS, FALLBACK_COLOR,
 } from '../../static/attack-renderer.mjs';
 
 // ---- pure presentation maths (3.0.1 calcMidpoint parity) --------------------
@@ -48,6 +50,13 @@ function spyCtx() {
   const ctx = new Proxy({}, {
     get(_, prop) {
       if (prop === '__calls') return calls;
+      if (prop === 'createLinearGradient') {
+        return (...args) => {
+          const gradient = { args, stops: [], addColorStop(o, c) { this.stops.push([o, c]); } };
+          calls.push([prop, ...args]);
+          return gradient;
+        };
+      }
       return (...args) => { calls.push([prop, ...args]); };
     },
     set(_, prop, value) { calls.push(['set:' + prop, value]); return true; },
@@ -60,8 +69,9 @@ function fakeCanvas(ctx) {
 }
 
 // Linear "projection": x depends on lng relative to a movable centre.
-function stubMap(centerLng = 0) {
+function stubMap(centerLng = 0, extra = {}) {
   const m = {
+    ...extra,
     _centerLng: centerLng,
     getCenter: () => ({ lng: m._centerLng, lat: 0 }),
     getContainer: () => ({ clientWidth: 800, clientHeight: 600 }),
@@ -283,4 +293,109 @@ test('clear() empties the queue and wipes the canvas', () => {
   r.clear();
   assert.equal(r.queue.length, 0);
   assert.ok(ops(r).includes('clearRect'));
+});
+
+// ---- family styling, reduced motion and globe mode --------------------------
+
+const trailStroke = (calls) => {
+  const start = calls.findIndex((c) => c[0] === 'moveTo');
+  return calls.findIndex((c, i) => i > start && c[0] === 'stroke');
+};
+const lastSet = (calls, end, prop) => calls.slice(0, end).filter((c) => c[0] === 'set:' + prop).at(-1)?.[1];
+const alphasOf = (calls) => calls.filter((c) => c[0] === 'set:globalAlpha').map((c) => c[1]);
+
+test('trail is a gradient from transparent at the source to the colour at the head', () => {
+  const map = stubMap();
+  const { r } = makeRenderer(map);
+  r.spawn(EVENT({ color: '#E20074' }));
+  r.ctx.__calls.length = 0;
+  r.renderFrame(300);
+  const calls = r.ctx.__calls;
+  const i = trailStroke(calls);
+  const style = lastSet(calls, i, 'strokeStyle');
+  assert.deepEqual(style?.stops, [[0, 'rgba(226,0,116,0)'], [1, '#E20074']]);
+  const S = map.project([EVENT().src.lng, EVENT().src.lat]);
+  assert.deepEqual(style.args.slice(0, 2), [S.x, S.y], 'gradient starts at the projected source');
+  const tip = calls.slice(0, i).filter((c) => c[0] === 'lineTo').at(-1);
+  assert.deepEqual(style.args.slice(2), [tip[1], tip[2]], 'gradient ends at the head');
+  assert.equal(lastSet(calls, i, 'lineWidth'), LINE_WIDTH);
+});
+
+test('the head glows in flight; shadowBlur is reset after it', () => {
+  const { r } = makeRenderer(stubMap());
+  r.spawn(EVENT({ color: '#5B9CC4' }));
+  r.ctx.__calls.length = 0;
+  r.renderFrame(300);
+  const calls = r.ctx.__calls;
+  const fillAt = calls.findIndex((c) => c[0] === 'fill');
+  assert.equal(lastSet(calls, fillAt, 'shadowBlur'), GLOW_BLUR);
+  assert.equal(lastSet(calls, fillAt, 'shadowColor'), '#5B9CC4');
+  assert.equal(calls.slice(fillAt + 1).find((c) => c[0] === 'set:shadowBlur')?.[1], 0);
+});
+
+test('"other" arcs are thinner and never glow', () => {
+  for (const t of [300, 1000]) {
+    const { r } = makeRenderer(stubMap());
+    r.spawn(EVENT({ family: 'other', color: '#7A7A85' }));
+    r.ctx.__calls.length = 0;
+    r.renderFrame(t);
+    const calls = r.ctx.__calls;
+    assert.equal(lastSet(calls, trailStroke(calls), 'lineWidth'), OTHER_LINE_WIDTH, `trail width at ${t} ms`);
+    assert.ok(!calls.some((c) => c[0] === 'set:shadowBlur' && c[1] > 0), `no glow at ${t} ms`);
+  }
+});
+
+test('reduced motion: one static flash of the whole arc, no head, no rings, gone after FLASH_MS', () => {
+  const { r } = makeRenderer(stubMap());
+  r.spawn(EVENT({ id: 'before' }));
+  r.setReducedMotion(true);
+  assert.ok(!r.queue[0].flash, 'events spawned before the switch keep animating');
+  r.queue.length = 0;
+  r.spawn(EVENT());
+  r.ctx.__calls.length = 0;
+  r.renderFrame(0);
+  let calls = r.ctx.__calls;
+  assert.equal(calls.filter((c) => c[0] === 'lineTo').length, TRAIL_SAMPLES);
+  assert.ok(!calls.some((c) => c[0] === 'arc'), 'no head, no rings');
+  assert.ok(alphasOf(calls).includes(0.8));
+  const style = lastSet(calls, trailStroke(calls), 'strokeStyle');
+  assert.deepEqual(style?.stops, [[0, 'rgba(255,152,0,0)'], [1, '#FF9800']]);
+  r.ctx.__calls.length = 0;
+  r.renderFrame(300);
+  assert.ok(alphasOf(r.ctx.__calls).includes(0.4));
+  r.renderFrame(FLASH_MS);
+  assert.equal(r.queue.length, 0);
+
+  r.spawn(EVENT({ dst: { lng: 10, lat: 50 } }));   // identical endpoints
+  r.ctx.__calls.length = 0;
+  r.renderFrame(FLASH_MS + 100);
+  calls = r.ctx.__calls;
+  assert.ok(!calls.some((c) => c[0] === 'stroke' || c[0] === 'arc'), 'identical endpoints draw nothing');
+});
+
+test('globe: no world-copy offset; occluded endpoints skip the frame but keep the event', () => {
+  const map = stubMap(400, { transform: { isLocationOccluded: ({ lng }) => lng > 20 } });
+  const { r } = makeRenderer(map);
+  r.setGlobe(true);
+  r.spawn(EVENT());
+  assert.equal(r.queue[0].worldCopyOffsetLng, 0);
+  r.ctx.__calls.length = 0;
+  r.renderFrame(300);
+  assert.ok(!ops(r).includes('stroke') && !ops(r).includes('arc'), 'occluded destination: nothing drawn');
+  assert.equal(r.queue.length, 1);
+
+  // without transform.isLocationOccluded nothing counts as occluded
+  const plain = makeRenderer(stubMap(400)).r;
+  plain.setGlobe(true);
+  plain.spawn(EVENT());
+  plain.ctx.__calls.length = 0;
+  plain.renderFrame(300);
+  assert.ok(ops(plain).includes('stroke'));
+});
+
+test('withAlpha parses #RRGGBB and falls back for anything else', () => {
+  assert.equal(withAlpha('#5B9CC4', 0.5), 'rgba(91,156,196,0.5)');
+  assert.equal(withAlpha('red', 1), 'rgba(122,122,133,1)');
+  assert.equal(withAlpha(undefined, 0), 'rgba(122,122,133,0)');
+  assert.equal(FALLBACK_COLOR, '#7A7A85');
 });

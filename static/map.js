@@ -32,6 +32,7 @@ const MAX_PENDING_RESTORED = 1000;
 let map = null;                 // the MapLibre instance (window.map per D37)
 let maplibregl = null;          // filled by the awaited dynamic import
 let renderer = null;            // AttackRenderer (WP5)
+let families = null;            // static/families.mjs — the only source of map colours
 let header = null;              // PMTiles header — the zoom authority (§7.4)
 let pmtilesUrl = null;
 let themeRevision = 0;          // §7.6 async-reordering guard
@@ -1211,12 +1212,15 @@ function updateDashboardState(msg) {
 }
 
 // Canonical AttackEvent (§9.2): geographic endpoints + metadata, no shape data.
+// The arc colour comes from the protocol family only, never from msg.color.
 function toAttackEvent(msg) {
+    const family = families.familyOf(msg);
     return {
         id: msg.event_count,
         src: { lng: msg.src_long, lat: msg.src_lat },
         dst: { lng: msg.dst_long, lat: msg.dst_lat },
-        color: msg.color,
+        family: family,
+        color: families.familyColor(family),
         protocol: msg.protocol,
         spawnedAt: Date.now(),
         seed: Number.isFinite(msg.event_count) ? msg.event_count : Math.floor(Math.random() * 2147483647)
@@ -1606,9 +1610,10 @@ async function initMap() {
         // D2: awaiting the dynamic imports IS the synchronisation — no load-order
         // globals, no polling. Relative specifiers resolve against map.js's own
         // URL, so this works at both / and /map/ (proven in WP4).
-        [boot, rendererModule] = await Promise.all([
+        [boot, rendererModule, families] = await Promise.all([
             import('./map-boot.mjs'),
-            import('./attack-renderer.mjs')
+            import('./attack-renderer.mjs'),
+            import('./families.mjs')
         ]);
     } catch (e) {
         showMapFailure('Map engine failed to load', String(e));
