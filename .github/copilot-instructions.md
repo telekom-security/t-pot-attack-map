@@ -1,7 +1,7 @@
 # T-Pot Attack Map - AI Coding Instructions
 
 ## Project Overview
-Real-time cyber attack visualization tool for the [T-Pot honeypot system](https://github.com/telekom-security/tpotce). Python backend processes honeypot events from Elasticsearch and streams to a Leaflet/D3.js frontend via WebSocket.
+Real-time cyber attack visualization tool for the [T-Pot honeypot system](https://github.com/telekom-security/tpotce). Python backend processes honeypot events from Elasticsearch and streams to a MapLibre GL JS frontend via WebSocket.
 
 ## Architecture & Data Flow
 **Producer-Consumer model decoupled by Redis Pub/Sub:**
@@ -24,8 +24,9 @@ Real-time cyber attack visualization tool for the [T-Pot honeypot system](https:
    - **Fully async** (`redis.asyncio`, aiohttp, asyncio)
 4. **Frontend** ([static/map.js](../static/map.js), [dashboard.js](../static/dashboard.js)):
    - WebSocket client connects to `/websocket`
-   - Leaflet.js map (CartoDB basemaps, dark/light themes)
-   - D3.js v7 for animated attack lines and circles
+   - MapLibre GL JS map on a local PMTiles basemap (`static/styles/dark.json` with honeycomb water, `light.json`)
+   - Canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) for the animated arcs; MapLibre layers for dots, country shading and heatmap; DOM markers for the sensor hives
+   - `window.AttackMapCore` (in map.js) is the map's API for the UI; see the README "Map stack" section
    - IndexedDB cache with LocalStorage fallback (24h retention)
 
 ## Critical Developer Patterns
@@ -43,12 +44,13 @@ Defaults are the production values inside T-Pot Docker; local development overri
 - `PORT_MAP` and `port_to_type()`: port → protocol
 - `FAMILIES`, `FAMILY_BY_PROTOCOL` and `family_of()`: protocol → family (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `other`)
 
-The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../DataServer.py) (the `color` field of Traffic, used by the old UI).
+The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../DataServer.py) (the `color` field of Traffic, used by the old UI). The map never uses it: map colours come only from the families in [static/families.mjs](../static/families.mjs).
 
 **Adding a protocol**:
 1. Add the port to `PORT_MAP` in tpot_catalog.py
 2. Add the protocol to its family in tpot_catalog.py (`FAMILY_BY_PROTOCOL`)
-3. Add a colour to `service_rgb` in DataServer.py
+3. Regenerate the parity fixture: `.venv/bin/python -c 'import json, tpot_catalog; print(json.dumps(tpot_catalog.FAMILY_BY_PROTOCOL, indent=2, sort_keys=True))' > tests/fixtures/family_by_protocol.json`
+4. Add the same entry to `FAMILY_BY_PROTOCOL` in static/families.mjs (`tests/test_catalog.py` and `tests/js/families.test.mjs` compare both with the fixture), plus a colour in `service_rgb` in DataServer.py for the old UI
 
 ### Async/Sync Boundary
 - **AttackMapServer.py**: 100% async (use `await`, `asyncio.create_task`)
@@ -57,11 +59,13 @@ The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../Da
 - `tpot_catalog.py`, `pulse.py`, `demo_pulse.py` and `demo_events.py` are stdlib-only at import time; clients are passed in. Demo code never reads environment variables.
 
 ### Frontend Animation Management
-[map.js](../static/map.js) handles D3 animations with visibility checks:
-- Global `isPageVisible` flag prevents animation backlog when tab hidden
-- `isWakingUp` grace period (1s) suppresses burst on tab resume
-- D3 elements cleared on zoom to prevent coordinate desync
-- Use `d3.easeCircleIn` for consistent easing
+[map.js](../static/map.js) is a classic `<script defer>`; it loads its ES modules with `await import` in `initMap`. Every new `.mjs` must be listed in `tools/vendor_frontend.sh`, get a `modulepreload` in index.html and, with tests, a place in `tools/check_all.sh`; then refresh `static/vendor.lock` and the SRI hashes (`update_hashes.py`).
+- The canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) draws each arc with a gradient trail and a glowing head in its family colour; `easeCircleIn` from [attack-geometry.mjs](../static/attack-geometry.mjs) keeps the easing
+- Reduced motion (OS setting or `AttackMapCore.setReducedMotion`): new arcs flash once, hives do not ripple
+- Globe mode (`AttackMapCore.setGlobe`): no world-copy offset, arcs with an endpoint on the far side are skipped frame by frame
+- No new arcs while the tab is hidden, and for 1 s after it becomes visible again (`isWakingUp`)
+- A theme switch calls `setStyle`; `reAddCustomLayers` restores every custom source, layer, the selection and the projection on `style.load`
+- Untrusted event fields reach the DOM only through `textContent`; the CSP forbids inline styles
 
 ## Data Schema
 
@@ -94,8 +98,8 @@ pip install -r requirements.txt
 - `redis` (includes asyncio support)
 - `pytz`, `tzlocal` (timezone handling)
 
-**Frontend assets** (all local in `static/`):
-- Leaflet.js, D3.js v7, Bootstrap 5
+**Frontend assets** (all local in `static/`, pinned in `static/vendor.lock`):
+- MapLibre GL JS 6 and PMTiles, Bootstrap 5
 - Font Awesome, custom fonts (Inter, JetBrains Mono)
 - Flagpack icons in `static/flags/`
 
@@ -121,12 +125,12 @@ Without Elasticsearch and Redis: `python3 AttackMapServer.py --demo` (seeded syn
 
 ### Theme Development
 - HTML `data-theme` attribute toggles dark/light
-- Map tiles auto-switch via `mapLayers` object ([map.js](../static/map.js#L37-L51))
+- The map switches between `static/styles/dark.json` and `light.json` (`loadStyle` in [map.js](../static/map.js))
 - CSS custom properties defined in [index.css](../static/index.css)
 
 ## Performance Gotchas
 - **Elasticsearch query size**: 100 events per page, at most `MAX_EVENT_PAGES_PER_POLL` pages per poll (DataServer.py)
 - **Pulse load**: aggregations run only while watched; `[!] Pulse <range>: round took …` means a successful round needed more than half its cadence; failures log once per outage
 - **Cache limits**: Max 10,000 events in IndexedDB ([dashboard.js](../static/dashboard.js#L14))
-- **Animation throttling**: Skip D3 animations when tab hidden (prevents memory bloat)
+- **Animation throttling**: no new arcs while the tab is hidden (prevents a burst on return)
 - **Redis pubsub**: Single channel `attack-map-production`, all clients receive all events

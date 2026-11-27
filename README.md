@@ -21,6 +21,53 @@ immutable GitHub release by `tools/fetch_basemap.sh` (see `docs/BASEMAP.md`).
 the map area shows a clear failure notice while the dashboard, live feed and statistics keep
 working — the data channel never depends on the map.
 
+**Look.** The map follows the T-Pot 24.04.2 landing page:
+- **Basemap:** the dark style (`static/styles/dark.json`) draws the water with a honeycomb
+  texture; the light style stays available through the theme toggle.
+- **Families:** every protocol belongs to one of seven families. Each family has one colour,
+  used for arcs, dots and the legend: `shell` (Remote shell), `web`, `files` (Files &
+  directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical) and
+  `other`. Map colours come only from `static/families.mjs`, never from the `color` field of
+  a message.
+- **Country shading:** countries are shaded by their event count in the 24 h Pulse
+  (`countries`). The shading crossfades into a density heatmap of the source coordinates
+  when zooming in.
+- **Hives and dots:** every T-Pot sensor is a hexagon "hive" with its hostname; it ripples
+  when an attack arrives (at most once per 2 s). Attack sources are small dots in the family
+  colour of their newest attack.
+- **Arcs:** a family-coloured arc with a gradient trail and a glowing head runs from the
+  source to the hive. With reduced motion (OS setting or `setReducedMotion`) every arc
+  flashes once instead, and the hives do not ripple.
+- **Globe view:** `AttackMapCore.setGlobe(true)` switches to a globe that fills 90 % of the
+  visible area; arcs to the far side are hidden.
+
+**`window.AttackMapCore`** is the map's API for the UI and for integrators. It exists from the
+first script run. Setters work in every lifecycle state and take effect once the map is
+ready; queries return `null` until then and after a map failure. Attacker strings never
+become HTML: popups take DOM nodes only.
+
+| Method | Effect |
+|---|---|
+| `traffic(msg)` | renders one `Traffic` message (queued while the map starts) |
+| `setCountryCounts(countries)` | the Pulse `countries` list for the shading |
+| `setLayers(mode)` | `mixed` (default), `countries`, `heatmap` or `lines` (no shading) |
+| `setFilter(filter)` | live filter for arcs and dots: `{ families: [...], country, src, port, honeypot, sensor }` (all optional, AND); `null` shows everything |
+| `selectCountry(iso)` / `selectSource(ip)` | outlines a country / rings the newest dot of an IP; `null` clears |
+| `sourceAt(ip)` | `{ lng, lat, key }` of the newest dot holding the IP, or `null` |
+| `setPaused(on)` / `setReducedMotion(on)` | no new arcs and ripples / flashes instead of arcs |
+| `openPopup(lngLat, node, { offset })` / `closePopup()` | one map popup with the given DOM node |
+| `setPadding({ top, right, bottom, left })` | px covered by UI panels; the world view and country focus stay in the free area |
+| `focusCountry(iso)` / `flyTo({ lng, lat, zoom })` / `resetView()` | frames a country (returns `false` if unknown) / flies to a point / back to the automatic world view |
+| `setGlobe(on)` | globe or flat map |
+| `clear()` | the same as Clear Cache for the map |
+| `on(type, fn)` / `off(type, fn)` | events, see below |
+| `state()` | the current settings, for tests |
+
+Events: `ready` and `failed` (`{ title, detail }`) fire once; a listener added later still gets
+them once. `source-click` (`{ ip, key, lngLat }`), `country-click` (`{ iso, name }`) and
+`sensor-click` (`{ name, lngLat }`) fire on map clicks. A throwing listener is logged and does
+not stop the others.
+
 ### Messages and load
 `DataServer.py` publishes three message types to the Redis channel `attack-map-production`;
 `AttackMapServer.py` forwards every one of them to all WebSocket clients (`/websocket`):
@@ -51,7 +98,9 @@ during an outage there is one failure line per range and one on recovery.
 **Shared catalog.** `tpot_catalog.py` is the single source for the honeypot type list
 (`HONEYPOT_TYPES`, the same list as the T-Pot landing page), the port map and the protocol
 families; the data server, the Pulse and the demo all use it. Adding a protocol means an entry
-in `PORT_MAP` and in `FAMILY_BY_PROTOCOL` in `tpot_catalog.py`, plus a colour in the legacy
+in `PORT_MAP` and in `FAMILY_BY_PROTOCOL` in `tpot_catalog.py`, the same family entry in
+`static/families.mjs` (the parity fixture `tests/fixtures/family_by_protocol.json` is
+regenerated from the catalog and checked by both test suites), plus a colour in the legacy
 `service_rgb` table in `DataServer.py` (used by the old UI).
 
 ### Local development (no Elasticsearch, no Redis, no Docker)
