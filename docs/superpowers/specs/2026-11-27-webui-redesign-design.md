@@ -92,7 +92,7 @@ Anti-goals (it fails even if it works)
   preloaded with `integrity` like the current `modulepreload` links.
 - `DataServer.py` is synchronous (`redis.StrictRedis`, `time.sleep`);
   `AttackMapServer.py` is fully async. That split stays.
-- Elasticsearch client `elasticsearch==8.18.1`.
+- Elasticsearch client as pinned in `requirements.txt` (`elasticsearch==9.3.0`).
 - Arc cap of 300 in `attack-renderer.mjs`; animations pause while the tab is
   hidden (`isPageVisible`, `isWakingUp`).
 - Licences: Atkinson Hyperlegible Next and Russo One are OFL 1.1, the same
@@ -497,11 +497,16 @@ they were taken.
 
 Semantics, matching the landing page `assets/queries.json`:
 
-- The query set is the landing page's `overview`, `sources` and `sensors`
-  queries, unchanged, plus three map additions: `countries` (terms on the
-  source country code, all countries, for the choropleth and the Top list),
-  `services` (terms on the destination port, mapped to protocol and family
-  in Python) and `details` (nested aggregations for the ten top countries).
+- The query set is the landing page's `overview` and `sources` queries,
+  the latter with the source country code added, plus four map additions:
+  `countries` (terms on the source country code, all countries, for the
+  choropleth and the Top list), `services` (terms on the destination port,
+  mapped to protocol and family in Python), `sensors` and `details` (nested
+  aggregations for the ten top countries). `sensors` counts per
+  `t-pot_hostname`, with the hive's position from `geoip_ext`, instead of
+  the landing page's `t-pot_sensor`: Logstash sets `t-pot_sensor` only on
+  events forwarded by remote sensors, so the hive itself would be missing,
+  and `Traffic` carries `tpot_hostname` too.
 - Filter by the same honeypot `type.keyword` list as the landing page and
   **no** `exists geoip.ip` filter. Today `get_honeypot_stats` adds that
   filter and uses a different list, so today's numbers differ from the
@@ -684,7 +689,8 @@ still be revisited before the matching step of the implementation plan.
   and the load rules in 7.2 hold. Measure the round times on a real T-Pot
   if one is available; otherwise rely on the warning log from 7.2.
 - Which field names the sensors join on (`t-pot_sensor` on the landing
-  page, `t-pot_hostname` and `geoip_ext` in the event poll).
+  page, `t-pot_hostname` and `geoip_ext` in the event poll). Decided in the
+  plan: `t-pot_hostname` (7.1).
 - The honeycomb sprite, the arc easing and the ripple timing.
 - Breakpoint fine-tuning between the three layouts.
 - Kibana link format (Discover with range and filters).
