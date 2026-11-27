@@ -384,6 +384,14 @@ test('globe: no world-copy offset; occluded endpoints skip the frame but keep th
   assert.ok(!ops(r).includes('stroke') && !ops(r).includes('arc'), 'occluded destination: nothing drawn');
   assert.equal(r.queue.length, 1);
 
+  // MapLibre 6.6 keeps the transform under map._camera, not map.transform
+  const v6 = makeRenderer(stubMap(400, { _camera: { transform: { isLocationOccluded: ({ lng }) => lng > 20 } } })).r;
+  v6.setGlobe(true);
+  v6.spawn(EVENT());
+  v6.ctx.__calls.length = 0;
+  v6.renderFrame(300);
+  assert.ok(!ops(v6).includes('stroke') && !ops(v6).includes('arc'), 'occluded via map._camera.transform');
+
   // without transform.isLocationOccluded nothing counts as occluded
   const plain = makeRenderer(stubMap(400)).r;
   plain.setGlobe(true);

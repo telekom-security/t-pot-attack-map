@@ -35,6 +35,7 @@ let renderer = null;            // AttackRenderer (WP5)
 let families = null;            // static/families.mjs — the only source of map colours
 let choro = null;               // static/choropleth.mjs — country shading and heat ramp
 let liveFilter = null;          // static/live-filter.mjs — filter validation and matching
+let geo = null;                 // static/attack-geometry.mjs — country bounds, globe fit
 let header = null;              // PMTiles header — the zoom authority (§7.4)
 let pmtilesUrl = null;
 let themeRevision = 0;          // §7.6 async-reordering guard
@@ -397,6 +398,7 @@ try {
 const choroplethVisible = () => shadingMode === 'mixed' || shadingMode === 'choropleth';
 const heatVisible = () => shadingMode === 'mixed' || shadingMode === 'heatmap';
 let countryIdSet = null;              // ISO codes present in the geometry
+const countryGeometry = new Map();    // ISO -> GeoJSON geometry, for focusCountry
 const unmatchedIsoLogged = new Set(); // once-per-session logging (§8.5)
 
 function countriesSourceSpec() {
@@ -669,8 +671,11 @@ window.__choropleth = {
 function loadCountryIdSet() {
     fetch(new URL('static/data/countries.geojson', document.baseURI).href, { cache: 'force-cache' })
         .then((r) => r.json())
-        .then((fc) => { countryIdSet = new Set(fc.features.map((f) => f.properties.ISO_A2_EH)); })
-        .catch(() => { /* logging aid only */ });
+        .then((fc) => {
+            countryIdSet = new Set(fc.features.map((f) => f.properties.ISO_A2_EH));
+            for (const f of fc.features) countryGeometry.set(f.properties.ISO_A2_EH, f.geometry);
+        })
+        .catch(() => { /* logging aid and focusCountry only */ });
 }
 
 // ---------------------------------------------------------------------------
@@ -811,7 +816,9 @@ function rippleHive(key) {
 const WORLD_FIT_LAT_N = 75;    // North Cape/Iceland; northern Greenland may overshoot
 const WORLD_FIT_LAT_S = -58;   // Cape Horn; Antarctica stays out
 
-let autoWorldView = true;      // resize re-fits only until the first user gesture
+let autoWorldView = true;      // resize re-fits only until the first user gesture or app move
+let cameraPadding = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });   // UI panels over the map, px
+let globeOn = false;
 
 /** Camera fitting 360° into visW OR the lat band into visH — whichever is
  *  the stricter (smaller) zoom, so nothing is ever cropped. Pure; exposed
@@ -861,18 +868,97 @@ function visibleMapArea() {
     return { w: cRect.width, h: bottom - cRect.top, overlap: cRect.bottom - bottom };
 }
 
+// The map's transform padding: the UI's padding plus the bottom-panel overlap.
+// MapLibre keeps it between moves and adds it to any fitBounds padding.
+function effectivePadding(vis) {
+    const p = cameraPadding;
+    return { top: p.top, right: p.right, bottom: p.bottom + (vis ? vis.overlap : 0), left: p.left };
+}
+
 function applyWorldFit() {
     if (!map) return;
     const vis = visibleMapArea();
     if (!vis || vis.w < 50 || vis.h < 50) return;
-    const cam = worldFitCamera(vis.w, vis.h);
+    const p = cameraPadding;
+    const fitW = Math.max(1, vis.w - p.left - p.right), fitH = Math.max(1, vis.h - p.top - p.bottom);
+    const cam = (globeOn && geo) ? geo.globeFitCamera(fitW, fitH, cameraDistance()) : worldFitCamera(fitW, fitH);
     // zoom-out stays free down to 1 (maintainer decision), but never above
     // the fit itself: on small windows the fit IS below 1 and must be allowed
     map.setMinZoom(Math.max(header ? header.minZoom : 0, Math.min(1, cam.zoom)));
-    // offset lifts the band centre from the container centre into the centre
-    // of the visible strip above the panel overlap; easeTo(duration 0) is a
-    // jump that supports offset and carries no originalEvent (never disarms)
-    map.easeTo({ center: cam.center, zoom: cam.zoom, duration: 0, offset: [0, -(vis.overlap / 2)] });
+    // the padding centres the fit in the uncovered part of the container;
+    // easeTo(duration 0) is a jump that carries no originalEvent (never disarms)
+    map.easeTo({ center: cam.center, zoom: cam.zoom, padding: effectivePadding(vis), duration: 0 });
+}
+
+const cameraDuration = () => (reducedMotionOn() ? 0 : 900);
+
+// px from the camera to the map centre, as MapLibre computes it
+function cameraDistance() {
+    const fov = map.getVerticalFieldOfView ? map.getVerticalFieldOfView() : NaN;
+    return (0.5 * map.getContainer().clientHeight) / Math.tan((fov * Math.PI) / 360);
+}
+
+function syncCameraPadding() {
+    const padding = effectivePadding(visibleMapArea());
+    const now = map.getPadding();
+    if (['top', 'right', 'bottom', 'left'].some((side) => now[side] !== padding[side])) {
+        map.easeTo({ padding: padding, duration: 0 });
+    }
+}
+
+function setPadding(raw) {
+    const side = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0) ? v : 0;
+    const p = (raw && typeof raw === 'object') ? raw : {};
+    cameraPadding = Object.freeze({ top: side(p.top), right: side(p.right), bottom: side(p.bottom), left: side(p.left) });
+    if (!map) return;   // not constructed yet, or FAILED; the first fit picks it up
+    if (autoWorldView) applyWorldFit();
+    else syncCameraPadding();   // the centre stays in the middle of the uncovered part
+}
+
+function focusCountry(iso) {
+    if (mapLifecycle !== 'READY' || !geo || typeof iso !== 'string' || !/^[A-Za-z]{2}$/.test(iso)) return false;
+    const bounds = geo.countryBounds(countryGeometry.get(iso.toUpperCase()));
+    if (!bounds) return false;
+    autoWorldView = false;   // app moves carry no originalEvent
+    syncCameraPadding();
+    // the transform padding already keeps the panels free; 40 px of margin on top
+    map.fitBounds(bounds, { padding: 40, maxZoom: 5, duration: cameraDuration() });
+    return true;
+}
+
+function flyTo(target) {
+    if (mapLifecycle !== 'READY' || !target || typeof target !== 'object') return;
+    const { lng, lat } = target;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || lat < -90 || lat > 90) return;
+    const zoom = Number.isFinite(target.zoom) ? target.zoom : 5;
+    autoWorldView = false;
+    syncCameraPadding();
+    map.flyTo({
+        center: [lng, lat],
+        zoom: Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), zoom)),
+        duration: cameraDuration(),
+    });
+}
+
+function resetView() {
+    autoWorldView = true;
+    applyWorldFit();
+}
+
+// The styles carry no projection, so every setStyle falls back to Mercator.
+function applyProjection() {
+    if (!map) return;
+    const type = globeOn ? 'globe' : 'mercator';
+    const current = map.getProjection && map.getProjection();
+    if ((current ? current.type : 'mercator') !== type) map.setProjection({ type: type });
+    if (renderer) renderer.setGlobe(globeOn);
+}
+
+function setGlobe(on) {
+    globeOn = Boolean(on);
+    if (mapLifecycle !== 'READY') return;   // READY applies it
+    applyProjection();
+    if (autoWorldView) applyWorldFit();
 }
 
 let worldFitRaf = 0;
@@ -1649,6 +1735,11 @@ const AttackMapCore = Object.freeze({
     openPopup(lngLat, node, options) { return openPopup(lngLat, node, options); },
     closePopup() { closePopup(); },
     clear() { window.clearMapVisuals(); },
+    setPadding(padding) { setPadding(padding); },
+    focusCountry(iso) { return focusCountry(iso); },
+    flyTo(target) { flyTo(target); },
+    resetView() { resetView(); },
+    setGlobe(on) { setGlobe(on); },
     on(type, fn) {
         if (typeof fn !== 'function') return;
         if (coreFired.has(type)) {   // a late ready/failed listener still hears it, once
@@ -1674,8 +1765,8 @@ const AttackMapCore = Object.freeze({
             source: selectedSourceIp,
             paused: paused,
             reducedMotion: reducedMotionOn(),
-            globe: false,
-            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+            globe: globeOn,
+            padding: { ...cameraPadding },
         };
     },
 });
@@ -1898,6 +1989,7 @@ function reAddCustomLayers() {
     if (!map.getLayer('selected-source')) map.addLayer(selectedSourceLayerSpec());   // last: above the dots
     if (map.getSource('attackers')) map.getSource('attackers').setData(attackersFeatureCollection());
     applySelectedSource();
+    applyProjection();
     if (window.__choropleth) window.__choropleth.reapplyFeatureState();  // ALWAYS — never inside a "source was missing" branch
 }
 
@@ -1959,12 +2051,13 @@ async function initMap() {
         // D2: awaiting the dynamic imports IS the synchronisation — no load-order
         // globals, no polling. Relative specifiers resolve against map.js's own
         // URL, so this works at both / and /map/ (proven in WP4).
-        [boot, rendererModule, families, choro, liveFilter] = await Promise.all([
+        [boot, rendererModule, families, choro, liveFilter, geo] = await Promise.all([
             import('./map-boot.mjs'),
             import('./attack-renderer.mjs'),
             import('./families.mjs'),
             import('./choropleth.mjs'),
-            import('./live-filter.mjs')
+            import('./live-filter.mjs'),
+            import('./attack-geometry.mjs')
         ]);
     } catch (e) {
         showMapFailure('Map engine failed to load', String(e));
@@ -2106,6 +2199,8 @@ async function initMap() {
     renderer = new rendererModule.AttackRenderer();
     renderer.attach(map);
     applyReducedMotion();
+    applyProjection();   // a globe requested before READY
+    if (globeOn && autoWorldView) applyWorldFit();   // the start fit was computed for it, the projection now matches
     window.__attackRenderer = renderer;   // test/diagnostic hook (like __choropleth)
 
     // Full Clear-Cache implementation (D38): queues in every state (the stub

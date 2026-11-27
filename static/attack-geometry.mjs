@@ -25,3 +25,62 @@ export function chooseWorldCopy(srcLng, dstLng, centerLng) {
 export function easeCircleIn(t) {
   return 1 - Math.sqrt(1 - t * t);
 }
+
+/** Globe view centre: Europe/Africa in front, the Americas and Asia at the rims. */
+export const GLOBE_CENTER = [10, 20];
+
+const finitePoint = (p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+
+// planar shoelace area in lng/lat units; enough to tell a mainland from its islands
+function ringArea(ring) {
+  let twice = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    twice += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]);
+  }
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * [[west, south], [east, north]] of the outer ring of the largest polygon, so a
+ * frame lands on the mainland (USA without Alaska and Guam). null for anything
+ * but a well-formed Polygon or MultiPolygon.
+ */
+export function countryBounds(geometry) {
+  if (!geometry || typeof geometry !== 'object' || !Array.isArray(geometry.coordinates)) return null;
+  let polygons;
+  if (geometry.type === 'Polygon') polygons = [geometry.coordinates];
+  else if (geometry.type === 'MultiPolygon') polygons = geometry.coordinates;
+  else return null;
+
+  let best = null, bestArea = -1;
+  for (const polygon of polygons) {
+    const ring = Array.isArray(polygon) ? polygon[0] : null;
+    if (!Array.isArray(ring) || ring.length === 0) continue;
+    if (!ring.every(finitePoint)) return null;
+    const area = ringArea(ring);
+    if (area > bestArea) { best = ring; bestArea = area; }
+  }
+  if (!best) return null;
+
+  let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+  for (const [lng, lat] of best) {
+    west = Math.min(west, lng); east = Math.max(east, lng);
+    south = Math.min(south, lat); north = Math.max(north, lat);
+  }
+  return [[west, south], [east, north]];
+}
+
+/**
+ * Globe camera whose silhouette fills 90 % of the shorter visible side.
+ * MapLibre draws the globe with radius R = 512 · 2^z / (2π) / cos(centre lat)
+ * and views it from cameraDistance px above the surface (0.5 · height /
+ * tan(fov / 2)), so the silhouette is 2·D·R / √(D² + 2·D·R), smaller than 2R.
+ * Without a usable distance the globe is treated as seen from infinity.
+ */
+export function globeFitCamera(visW, visH, cameraDistance) {
+  const r = 0.45 * Math.min(visW, visH);   // target silhouette radius
+  const D = cameraDistance;
+  const R = (Number.isFinite(D) && D > 0) ? (r * r + r * Math.sqrt(r * r + D * D)) / D : r;
+  const zoom = Math.log2((R * 2 * Math.PI * Math.cos((GLOBE_CENTER[1] * Math.PI) / 180)) / 512);
+  return { center: GLOBE_CENTER, zoom: Math.max(0, zoom) };
+}

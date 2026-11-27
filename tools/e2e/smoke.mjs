@@ -26,7 +26,8 @@ const check = (name, ok, detail = '') => {
 // an evaluate that throws counts as a failed check, not a crashed run
 const safe = (promise) => promise.catch((e) => { console.log(`    (threw: ${e.message.split('\n')[0]})`); return false; });
 const CORE_API = ['traffic', 'setCountryCounts', 'setLayers', 'setFilter', 'selectCountry', 'selectSource', 'sourceAt',
-  'setPaused', 'setReducedMotion', 'openPopup', 'closePopup', 'clear', 'on', 'off', 'state'];
+  'setPaused', 'setReducedMotion', 'openPopup', 'closePopup', 'clear', 'on', 'off', 'state',
+  'setPadding', 'focusCountry', 'flyTo', 'resetView', 'setGlobe'];
 
 // 1. artefact required — never written by this test (§17.1)
 const artefact = join(ROOT, 'static', 'dist', 'world.pmtiles');
@@ -186,10 +187,68 @@ check('7. selected country', await page.evaluate(() => {
   return on && filter() === JSON.stringify(['==', ['get', 'ISO_A2_EH'], '']);
 }));
 
-// 8. theme switch; custom pieces restored; choropleth has intensity
-await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+// 7c. camera: padding, country focus, globe
+// (idle can wait forever while arcs animate, so every wait has a timeout)
+check('7c. padding keeps the world left of the panel', await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore, map = window.map;
+  const idle = new Promise((r) => { map.once('idle', r); setTimeout(r, 3000); });
+  core.setPadding({ right: 440 });
+  core.resetView();
+  await idle;
+  const width = map.getContainer().clientWidth;
+  return map.getPadding().right === 440 && map.project([139.7, 35.7]).x <= width - 440 + 1;
+})));
+check('7c. focusCountry frames the country', await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore, map = window.map;
+  const moved = new Promise((r) => { map.once('moveend', r); setTimeout(r, 5000); });
+  if (core.focusCountry('DE') !== true) return false;
+  await moved;
+  return map.getBounds().contains([10.4, 51.1]) && map.getZoom() <= 5 + 1e-9 && core.focusCountry('XX') === false;
+})));
+const errorsBeforeGlobe = pageErrors.length;
+check('7c. globe on', await safe(page.evaluate(async () => {
+  window.AttackMapCore.setGlobe(true);
+  await new Promise((r) => setTimeout(r, 1500));   // demo arcs keep flying meanwhile
+  return window.map.getProjection().type === 'globe';
+})) && pageErrors.length === errorsBeforeGlobe, pageErrors.slice(errorsBeforeGlobe, errorsBeforeGlobe + 2).join(' | '));
+check('7c. arcs know the far side of the globe', await safe(page.evaluate(() => {
+  const r = window.__attackRenderer, [lng, lat] = window.map.getCenter().toArray();
+  return r._occluded(lng, lat) === false && r._occluded(lng + 180, -lat) === true;
+})));
+const globeFit = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore, map = window.map;
+  core.resetView();
+  await new Promise((r) => setTimeout(r, 300));
+  // walk the row through the globe centre: the outermost unoccluded columns
+  const c = map.project(map.getCenter()), r = window.__attackRenderer;
+  const xs = [];
+  for (let x = 0; x <= map.getContainer().clientWidth; x += 2) {
+    const ll = map.unproject([x, c.y]);
+    if (ll && Number.isFinite(ll.lng) && !r._occluded(ll.lng, ll.lat) && map.project(ll).dist({ x, y: c.y }) < 2) xs.push(x);
+  }
+  const vis = { w: map.getContainer().clientWidth - map.getPadding().right, h: map.getContainer().clientHeight };
+  return { width: xs.length ? xs[xs.length - 1] - xs[0] : 0, target: 0.9 * Math.min(vis.w, vis.h) };
+}));
+check('7c. the globe fills 90 % of the visible area', !!globeFit && Math.abs(globeFit.width - globeFit.target) < 0.05 * globeFit.target,
+  JSON.stringify(globeFit));
+
+// 8. theme round trip; custom pieces and view state restored; choropleth has intensity
+await page.evaluate(() => {
+  const core = window.AttackMapCore;
+  core.setGlobe(true);
+  core.selectCountry('DE');
+  core.setLayers('countries');
+  document.documentElement.setAttribute('data-theme', 'light');
+});
 await page.waitForFunction(() => window.map.isStyleLoaded(), { timeout: 15000 });
 await page.waitForTimeout(1200);
+check('8. globe, selection and layer mode survive the theme switch', await safe(page.evaluate(() => {
+  const map = window.map;
+  return map.getProjection().type === 'globe' &&
+    JSON.stringify(map.getFilter('country-selected-line')).includes('"DE"') &&
+    map.getLayoutProperty('choropleth', 'visibility') === 'visible' &&
+    map.getLayoutProperty('attack-heat', 'visibility') === 'none';
+})));
 check('8. attackers restored after setStyle',
   await page.evaluate(() => !!window.map.getSource('attackers') && !!window.map.getLayer('attackers-layer')));
 check('8. countries + choropleth restored',
@@ -197,6 +256,19 @@ check('8. countries + choropleth restored',
     ['choropleth', 'country-hit', 'country-selected-fill', 'country-selected-line'].every((id) => !!window.map.getLayer(id))));
 check('8. at least one non-zero choropleth intensity',
   await page.evaluate(() => Object.values(window.__choropleth.intensities()).some((v) => v > 0)));
+await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+await page.waitForFunction(() => window.map.isStyleLoaded(), { timeout: 15000 });
+await page.waitForTimeout(1200);
+check('8. honeycomb back on the dark style',
+  await page.evaluate(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('water_honeycomb')));
+await page.evaluate(() => {
+  const core = window.AttackMapCore;
+  core.setGlobe(false);
+  core.selectCountry(null);
+  core.setLayers('mixed');
+  core.setPadding({});
+  core.resetView();
+});
 
 // 9. Clear Cache drops the heat but keeps the server's country counts; a
 // later event still renders. One evaluate, so no demo event lands in between.

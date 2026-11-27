@@ -338,7 +338,10 @@ export class AttackRenderer {
   }
 
   _occluded(lng, lat) {
-    return this.globe && Boolean(this.map.transform?.isLocationOccluded?.({ lng, lat }));
+    if (!this.globe) return false;
+    // MapLibre 6.6 keeps the transform under map._camera (pinned in vendor.lock)
+    const transform = this.map.transform ?? this.map._camera?.transform;
+    return Boolean(transform?.isLocationOccluded?.({ lng, lat }));
   }
 
   /** The sampled screen-space arc, or null when the endpoints coincide. */
