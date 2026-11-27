@@ -24,8 +24,10 @@ import { mountDrawer } from './ui/drawer.mjs';
 import { search } from './ui/search.mjs';
 import { mountWall } from './ui/wall.mjs';
 import { mountSheet } from './ui/sheet.mjs';
+import { mountSettings } from './ui/settings-popover.mjs';
+import { createSound, shouldPlay } from './ui/sound.mjs';
 import { discoverUrl } from './ui/kibana.mjs';
-import { setVar } from './ui/dom.mjs';
+import { icon, setVar } from './ui/dom.mjs';
 
 const URL_KEYS = ['range', 'layers', 'families', 'country', 'src', 'port', 'honeypot', 'sensor', 'view', 'kiosk'];
 const STORED_KEYS = ['range', 'layers', 'bandFolded', 'topCollapsed'];
@@ -193,6 +195,26 @@ function onTraffic(msg) {
   if (!matches(msg, liveFilter)) return;
   feed.add(msg);
   rate.add();
+  ring(msg);
+}
+
+// ---------- sound ----------
+
+const sound = createSound();
+let lastSoundAt = 0;
+
+function ring(traffic) {
+  const at = Date.now();
+  if (!shouldPlay({ settings, traffic, paused: store.get().paused, visible: !document.hidden, lastAt: lastSoundAt, now: at })) return;
+  lastSoundAt = at;
+  sound.play(settings.alertSound);
+}
+
+// browsers start audio only from a user gesture: a sound left on last time waits for the first one
+for (const type of ['pointerdown', 'touchend', 'keydown']) {
+  document.addEventListener(type, () => {
+    if (settings.soundAlerts) sound.unlock();
+  }, { capture: true, passive: true });
 }
 
 const NO_CACHE = Object.freeze({ kind: null, add() {}, recent: async () => [], clear: async () => {} });
@@ -548,6 +570,63 @@ tabletQuery?.addEventListener?.('change', () => {
 });
 applyLayout();
 
+// ---------- settings: the gear's popover and the sound button ----------
+
+let motionOn = null;
+function applyPrefs() {
+  const on = settings.soundAlerts === true;
+  const button = $('btn-sound');
+  button.replaceChildren(icon(on ? 'sound' : 'mute'));
+  button.setAttribute('aria-pressed', String(on));
+  button.title = on ? 'Sound (on)' : 'Sound (off)';
+  const item = document.querySelector('#more-list [data-value="sound"]');
+  item?.querySelector('.glyph')?.replaceWith(icon(on ? 'sound' : 'mute', 'glyph'));
+  const name = item?.querySelector('.item-name');
+  if (name) name.textContent = on ? 'Sound: on' : 'Sound: off';
+  // Auto leaves it to the system setting, which the CSS and the map read themselves
+  const reduce = settings.reduceMotion === 'on';
+  if (reduce === motionOn) return;
+  motionOn = reduce;
+  document.body.classList.toggle('reduce-motion', reduce);
+  core?.setReducedMotion(reduce);
+}
+
+const prefs = {
+  get: () => settings,
+  set(patch) {
+    settings = { ...settings, ...patch };
+    saveSettings(storage, settings);
+    applyPrefs();
+  },
+};
+
+async function clearLocal() {
+  pending = [];
+  backlog = [];
+  if (popup) closePopup();
+  session.clear();
+  rate.clear();
+  feed.clear();
+  feed.setRate(rate.perMinute());
+  core?.clear();
+  try {
+    await (cache ?? NO_CACHE).clear();
+  } catch (err) {
+    console.warn('[app] the cache did not clear:', err);
+  }
+  if (store.get().card) renderCard();
+  toast('Local cache cleared');
+}
+
+const settingsPopover = mountSettings($('settings'), { settings: prefs, sound, onClearCache: clearLocal });
+
+$('btn-sound').addEventListener('click', () => {
+  sound.unlock();
+  prefs.set({ soundAlerts: !settings.soundAlerts });
+  settingsPopover.sync();
+  toast(settings.soundAlerts ? 'Sound on' : 'Sound off');
+});
+
 // ---------- state ----------
 
 // a wall shows the whole band without forgetting that the page had it folded
@@ -569,6 +648,7 @@ store.subscribe((state, keys) => {
   if (changed('layers')) core?.setLayers(state.layers);
   if (changed('view')) syncGlobe(state);
   if (changed('bandFolded') || changed('kiosk')) syncBandFold(state);
+  if (changed('kiosk') && state.kiosk === true) settingsPopover.close(false);
   if (changed('paused')) {
     core?.setPaused(state.paused);
     feed.setPaused(state.paused);
@@ -593,10 +673,7 @@ feed.setRate(0);
 renderFilter();
 renderCard();
 relayout();
-if (settings.reduceMotion === 'on') {
-  document.documentElement.classList.add('reduce-motion');
-  core?.setReducedMotion(true);
-}
+applyPrefs();
 
 // ---------- keys ----------
 
@@ -614,8 +691,12 @@ document.addEventListener('keydown', (ev) => {
     togglePause();
   } else if (action === 'escape') {
     const { popup: ip, card: c, drawer: open, kiosk } = store.get();
-    const step = escapeStep({ menu: header.menuOpen(), popup: ip !== null, card: c !== null, drawer: open === true, wall: kiosk === true });
+    const step = escapeStep({
+      menu: header.menuOpen(), settings: settingsPopover.isOpen(), popup: ip !== null, card: c !== null,
+      drawer: open === true, wall: kiosk === true,
+    });
     if (step === 'menu') header.closeMenus();
+    else if (step === 'settings') settingsPopover.close(true);
     else if (step === 'popup') closePopup();
     else if (step === 'card') closeCard(true);
     else if (step === 'drawer') drawer.close();
@@ -672,4 +753,5 @@ window.__ui = Object.freeze({
   cacheRecent: (n) => (cache ?? NO_CACHE).recent(n),
   relayout: () => relayout(true),
   wallRotate: () => wall.rotate(),
+  soundsPlayed: () => sound.played,
 });

@@ -12,7 +12,7 @@
         <!-- Integrity: python3 update_hashes.py (openssl dgst -sha384 -binary FILE | openssl base64 -A) -->
         <link rel="stylesheet" href="static/maplibre-gl.css" integrity="sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5hhckfuIiIUflLE">
         <link rel="stylesheet" href="static/map.css" integrity="sha384-yogZXgKOXHTEqzx2kT11KwABryiW8Ta2n/bBoowERJZojzpC/vIEUVtvzoxUxYQ9">
-        <link rel="stylesheet" href="static/app.css" integrity="sha384-jAZtg3yZgL9KQKBP2BjGdFwFhb/by1aCiKZTVwBlSSU/2b1lztkIhJHdoId2pSxh">
+        <link rel="stylesheet" href="static/app.css" integrity="sha384-8Fw4ycR5RCrVgYCiydIYR5fcL4D0S6F6M6Vk3mH+g7eTxON4m/phIlX1+7xkhfwb">
 
         <!-- The module graph: map.js imports the map modules, app.mjs the UI modules.
              modulepreload warms and integrity-pins every one of them (HANDOFF-v2 §14.4). -->
@@ -49,6 +49,8 @@
         <link rel="modulepreload" href="static/ui/drawer.mjs" integrity="sha384-MQuod+ile/Rdrcjq7dSfA8FKEY1bLfrXe/JpkhCZqfy8Gn3WH1kM+auz735N8c6e">
         <link rel="modulepreload" href="static/ui/wall.mjs" integrity="sha384-WLPFrYzsEGSVO7T+8xVCncAdWBeLlVdN007sH6XfM5B2IO3UkzIDfN1rADZKaCSk">
         <link rel="modulepreload" href="static/ui/sheet.mjs" integrity="sha384-Rt70j00xsOemn9KWLmU79iPkBxFfxm/1q7xuWjFHyvMo8fXBoVFxiWMv2Yz/dVdx">
+        <link rel="modulepreload" href="static/ui/sound.mjs" integrity="sha384-DxydsDzJDddD1ew74HGsJMHixcp0zc38jfcbiHqZqdJGe45ZIzMgMKLeOw5X90Z5">
+        <link rel="modulepreload" href="static/ui/settings-popover.mjs" integrity="sha384-E1zxNoXaSuPpTYqbpkPtG4jvGJ3By/eH6YEc7CsRD4SDjBPlh1dg6AVj6uhIniTT">
         <link rel="modulepreload" href="static/ui/card.mjs" integrity="sha384-FmkQNG524Sips6D1LbfHmFlAoki/qg+OuD337qR9wkTvVsTtGPqqIAPurw1k9LV0">
     </head>
 
@@ -115,11 +117,13 @@
             </nav>
             <span class="range-text" id="range-text">Last 24 hours</span>
             <div class="tools">
-                <button class="icon-button" id="btn-sound" type="button" title="Sound (off)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-mute"/></svg></button>
+                <button class="icon-button" id="btn-sound" type="button" title="Sound (off)" aria-pressed="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-mute"/></svg></button>
                 <button class="icon-button" id="btn-drawer" type="button" title="Analysis (d)" aria-pressed="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-drawer"/></svg></button>
                 <button class="icon-button" id="btn-wall" type="button" title="Wall mode (f)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-wall"/></svg></button>
-                <button class="icon-button" id="btn-settings" type="button" title="Settings"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+                <button class="icon-button" id="btn-settings" type="button" title="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-sliders"/></svg></button>
             </div>
+            <!-- filled by ui/settings-popover.mjs; under the gear, or under More where the gear is hidden -->
+            <div class="settings" id="settings" role="dialog" aria-label="Settings" hidden></div>
             <!-- phones: the tools as one menu -->
             <div class="menu more-menu" id="more-menu">
                 <button class="icon-button menu-button" id="btn-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="more-list" title="More" aria-label="More"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-sliders"/></svg></button>
@@ -249,6 +253,6 @@
         </section>
 
         <script src="static/map.js" defer integrity="sha384-FmjOwVJKxqF+YsK3/r9nMmjkvEhQmCdOKvmr0jio3g7B9QDT2NAxj/xtRYusfhcX"></script>
-        <script type="module" src="static/app.mjs" integrity="sha384-yGayNxgfDyvuQmedEyGJec91cptCycWwDCcBjDlPj4eBHOKffdDQs4dJEoafHpZf"></script>
+        <script type="module" src="static/app.mjs" integrity="sha384-JRH8WeDuwq8kjUTDk1VQZvPMHr7E1xihR6UvwDmnVZTszUNOFUDzIcE3RsEZVecA"></script>
     </body>
 </html>

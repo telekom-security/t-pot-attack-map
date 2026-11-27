@@ -934,6 +934,70 @@ await page.close();
   await t20.close();
 }
 
+// U21. the settings popover: reduce motion, sound for chosen families only, clear the cache, Escape back to the gear
+{
+  const p21 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors21 = [];
+  p21.on('pageerror', (e) => errors21.push(e.message));
+  // no live events: only the two dispatched below may make a sound
+  await p21.routeWebSocket(/\/websocket$/, () => {});
+  await p21.goto(BASE + '/', { waitUntil: 'load' });
+  await safe(p21.waitForFunction(() => !!window.__ui?.cacheKind?.(), null, { timeout: 10000 }));
+  await p21.click('#btn-settings');
+  const opened = await safe(p21.evaluate(() => {
+    const s = document.getElementById('settings');
+    return { shown: !!s && s.checkVisibility(), role: s?.getAttribute('role'), inside: s?.contains(document.activeElement),
+      first: document.activeElement?.id ?? null, expanded: document.getElementById('btn-settings').getAttribute('aria-expanded') };
+  }));
+  await safe(p21.check('#settings input[name="set-motion"][value="on"]', { timeout: 5000 }));
+  const motion = await safe(p21.evaluate(() => ({
+    core: window.AttackMapCore.state().reducedMotion,
+    body: document.body.classList.contains('reduce-motion'),
+    stored: JSON.parse(localStorage.getItem('attack-map-settings') ?? '{}').reduceMotion,
+  })));
+  await safe(p21.click('#set-sound', { timeout: 5000 }));
+  await safe(p21.check('#settings input[name="set-for"][value="some"]', { timeout: 5000 }));
+  for (const id of ['shell', 'web', 'files', 'desktop', 'data', 'other']) {
+    await safe(p21.uncheck(`#settings input[name="set-family"][value="${id}"]`, { timeout: 5000 }));
+  }
+  await safe(p21.check('#settings input[name="set-family"][value="ics"]', { timeout: 5000 }));
+  const sound = await safe(p21.evaluate(() => ({
+    pressed: document.getElementById('btn-sound').getAttribute('aria-pressed'),
+    title: document.getElementById('btn-sound').title,
+    switch: document.getElementById('set-sound').getAttribute('aria-checked'),
+    stored: JSON.parse(localStorage.getItem('attack-map-settings') ?? '{}'),
+  })));
+  const base = frames.traffic;
+  const before = await p21.evaluate(() => window.__ui.soundsPlayed());
+  await p21.evaluate((msg) => window.__ui.dispatch(msg), { ...base, protocol: 'SSH', dst_port: 22, family: 'shell' });
+  await p21.waitForTimeout(300);
+  await p21.evaluate((msg) => window.__ui.dispatch(msg), { ...base, protocol: 'MODBUS', dst_port: 502, family: 'ics' });
+  const played = (await p21.evaluate(() => window.__ui.soundsPlayed())) - before;
+  const filled = await p21.waitForFunction(async () => document.querySelectorAll('#feed-rows > *').length > 0 &&
+    (await window.__ui.cacheRecent(10)).length > 0, null, { timeout: 5000 }).then(() => true, () => false);
+  await safe(p21.click('#set-clear', { timeout: 5000 }));
+  const cleared = await safe(p21.waitForFunction(async () => {
+    const toast = document.getElementById('toast');
+    return document.querySelectorAll('#feed-rows > *').length === 0 && (await window.__ui.cacheRecent(10)).length === 0 &&
+      !toast.hidden && toast.textContent === 'Local cache cleared';
+  }, null, { timeout: 5000 }).then(() => true));
+  await p21.keyboard.press('Escape');
+  const closed = await safe(p21.evaluate(() => ({
+    shown: document.getElementById('settings').checkVisibility(),
+    focus: document.activeElement?.id ?? null,
+    expanded: document.getElementById('btn-settings').getAttribute('aria-expanded'),
+  })));
+  check('U21. the settings popover',
+    !!opened && opened.shown && opened.role === 'dialog' && opened.inside && opened.first === 'set-sound' && opened.expanded === 'true' &&
+    !!motion && motion.core === true && motion.body && motion.stored === 'on' &&
+    !!sound && sound.pressed === 'true' && sound.title === 'Sound (on)' && sound.switch === 'true' &&
+    sound.stored.soundAlerts === true && JSON.stringify(sound.stored.soundFamilies) === '["ics"]' &&
+    played === 1 && filled && cleared === true &&
+    !!closed && !closed.shown && closed.focus === 'btn-settings' && closed.expanded === 'false' && errors21.length === 0,
+    JSON.stringify({ opened, motion, sound, played, filled, cleared, closed, errors: errors21.slice(0, 2) }));
+  await p21.close();
+}
+
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
   const noGl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2'] });
