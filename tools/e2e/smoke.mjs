@@ -81,6 +81,15 @@ const pageErrors = [];
 const thirdParty = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
 page.on('request', (r) => { if (!r.url().startsWith(BASE)) thirdParty.push(r.url()); });
+// the newest wire messages of page 1: the last Traffic, the last Pulse per range (U8, U10)
+const frames = { traffic: null, pulse: {} };
+page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
+  try {
+    const msg = JSON.parse(typeof payload === 'string' ? payload : payload.toString('utf8'));
+    if (msg?.type === 'Traffic') frames.traffic = msg;
+    else if (msg?.type === 'Pulse' && typeof msg.range === 'string') frames.pulse[msg.range] = msg;
+  } catch { /* not JSON */ }
+}));
 await page.addInitScript(() => {
   window.__cspViolations = [];
   document.addEventListener('securitypolicyviolation', (e) =>
@@ -387,9 +396,184 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
   null, { timeout: (every + 5) * 1000 }).then(() => true, () => false);
   check('U6. a stale range shows offline', stale && back, JSON.stringify({ every, stale, back }));
 }
+{
+  const feed = await page.waitForFunction(() => {
+    const rows = document.querySelectorAll('#feed-rows > *');
+    const ip = rows[0]?.querySelector('.ip')?.textContent ?? '';
+    const rate = document.getElementById('feed-rate')?.textContent ?? '';
+    return rows.length >= 1 && rows.length <= 6 && /^[0-9a-f:.]+$/i.test(ip) && /^≈ \d/.test(rate)
+      ? { rows: rows.length, ip, rate } : false;
+  }, null, { timeout: 10000 }).then((handle) => handle.jsonValue(), () => null);
+  check('U7. the feed fills', !!feed, JSON.stringify(feed));
+}
+{
+  const evil = {
+    ...frames.traffic, honeypot: '<img src=x onerror=alert(1)>', country: '<b>x</b>',
+    tpot_hostname: '"><svg onload=1>', iso_code: '../../x',
+  };
+  const cspBefore = await page.evaluate(() => window.__cspViolations.length);
+  const errorsBefore = pageErrors.length;
+  const row = await safe(page.evaluate((msg) => {
+    window.__ui.dispatch(msg);
+    const first = document.querySelector('#feed-rows > *');
+    return {
+      text: first?.textContent ?? '',
+      bold: document.querySelectorAll('#feed-rows b').length,
+      imgs: document.querySelectorAll('#feed-rows img:not(.flag)').length,
+      svgs: document.querySelectorAll('#feed-rows svg:not(.i)').length,
+      flag: first?.querySelector('img.flag')?.getAttribute('src') ?? '',
+    };
+  }, evil));
+  await page.waitForTimeout(200);
+  const csp = (await page.evaluate(() => window.__cspViolations.length)) - cspBefore;
+  check('U8. wire strings stay text',
+    !!frames.traffic && !!row && row.text.includes('<img src=x onerror=alert(1)>') && row.text.includes('"><svg onload=1>') &&
+    row.bold === 0 && row.imgs === 0 && row.svgs === 0 && row.flag.endsWith('/XX.svg') &&
+    csp === 0 && pageErrors.length === errorsBefore,
+    JSON.stringify({ traffic: !!frames.traffic, row, csp, errors: pageErrors.slice(errorsBefore) }));
+}
+{
+  await page.evaluate(() => { window.__rowsBefore = new Set(document.querySelectorAll('#feed-rows > *')); });
+  await page.click('#chips .chip[data-family="shell"]', { modifiers: ['Alt'], timeout: 5000 }).catch(() => {});
+  const set = await page.evaluate(() => {
+    const bar = document.getElementById('filter-bar');
+    return {
+      families: window.AttackMapCore.state().filter?.families ?? null,
+      search: location.search,
+      bar: bar.hidden ? '' : bar.textContent,
+      title: document.getElementById('feed-title').textContent,
+      pressed: [...document.querySelectorAll('#chips .chip')].map((c) => c.getAttribute('aria-pressed')).join(''),
+    };
+  });
+  await page.waitForTimeout(3000);
+  const added = await page.evaluate(() => [...document.querySelectorAll('#feed-rows > *')]
+    .filter((r) => !window.__rowsBefore.has(r)).map((r) => r.dataset.family));
+  const total = await bandShows('24h');
+  await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+  const cleared = await page.evaluate(() => ({
+    filter: window.AttackMapCore.state().filter,
+    search: location.search,
+    hidden: document.getElementById('filter-bar').hidden,
+  }));
+  check('U9. a family filter changes the live layer only',
+    JSON.stringify(set.families) === '["shell"]' && set.search === '?only=shell' && set.bar.includes('Remote shell') &&
+    set.title.includes('Remote shell') && set.pressed === 'truefalsefalsefalsefalsefalsefalse' &&
+    added.length > 0 && added.every((f) => f === 'shell') && total &&
+    cleared.filter === null && cleared.search === '' && cleared.hidden,
+    JSON.stringify({ set, added, total, cleared }));
+}
+{
+  const pausedState = () => page.evaluate(() => ({
+    button: document.getElementById('feed-pause').getAttribute('aria-pressed'),
+    label: document.getElementById('feed-pause').textContent.trim(),
+    live: document.getElementById('live').dataset.state,
+    core: window.AttackMapCore.state().paused,
+    first: document.querySelector('#feed-rows > *')?.textContent ?? null,
+  }));
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Space');
+  const on = await pausedState();
+  await page.waitForTimeout(2000);
+  const still = await pausedState();
+  const pulse = frames.pulse['24h'];
+  const bumped = !!pulse && await safe(page.evaluate((msg) => {
+    window.__ui.dispatch(msg);
+    return true;
+  }, { ...pulse, total: pulse.total + 1 })) && await page.waitForFunction((n) =>
+    document.getElementById('band-total').textContent === window.__fmt(n), pulse.total + 1, { timeout: 3000 })
+    .then(() => true, () => false);
+  await page.keyboard.press('Space');
+  const off = await pausedState();
+  check('U10. space pauses and resumes',
+    on.button === 'true' && on.label === 'Resume' && on.live === 'paused' && on.core === true &&
+    still.first === on.first && bumped &&
+    off.button === 'false' && off.label === 'Pause' && off.live === 'live' && off.core === false,
+    JSON.stringify({ on, still: still.first === on.first, bumped, off }));
+}
+{
+  // one synchronous step, so the row cannot scroll out of the feed between finding and clicking it
+  const ip = await page.waitForFunction(() => {
+    const row = [...document.querySelectorAll('#feed-rows [data-ip]')]
+      .find((r) => window.AttackMapCore.sourceAt(r.dataset.ip));
+    if (!row) return false;
+    row.click();
+    return row.dataset.ip;
+  }, null, { timeout: 10000 }).then((handle) => handle.jsonValue(), () => null);
+  const opened = !!ip && await page.waitForFunction((want) =>
+    document.querySelector('.am-popup .ip-big')?.textContent === want && window.AttackMapCore.state().source === want,
+  ip, { timeout: 5000 }).then(() => true, () => false);
+  let search = null, closed = null, after = null, focused = null;
+  if (opened) {
+    // not opened by a mouse (a script click, like Enter): the focus moves into the popup
+    focused = await page.evaluate(() => !!document.activeElement?.closest?.('.am-popup'));
+    await page.click('.am-popup button:has-text("Only this source")', { timeout: 5000 }).catch(() => {});
+    search = await page.evaluate(() => location.search);
+    await page.keyboard.press('Escape');
+    closed = await page.evaluate(() => ({
+      popup: !!document.querySelector('.am-popup'),
+      source: window.AttackMapCore.state().source,
+      state: window.__ui.state().popup,
+    }));
+    await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+    after = await page.evaluate(() => location.search);
+  }
+  check('U11. a feed row opens the attacker popup',
+    opened && focused === true && search === `?src=${ip}` && !!closed && !closed.popup && closed.source === null &&
+    closed.state === null && after === '',
+    JSON.stringify({ ip, opened, focused, search, closed, after }));
+}
+{
+  // a source dot clicked with the mouse: the popup leaves the focus alone, so Space still pauses
+  const dot = await page.waitForFunction(() => {
+    const box = document.getElementById('map').getBoundingClientRect();
+    for (const row of document.querySelectorAll('#feed-rows [data-ip]')) {
+      const at = window.AttackMapCore.sourceAt(row.dataset.ip);
+      if (!at) continue;
+      const p = window.map.project([at.lng, at.lat]);
+      const x = box.left + p.x, y = box.top + p.y;
+      if (document.elementFromPoint(x, y)?.classList.contains('maplibregl-canvas')) return { x, y };
+    }
+    return false;
+  }, null, { timeout: 10000 }).then((handle) => handle.jsonValue(), () => null);
+  let r = null;
+  if (dot) {
+    await page.mouse.click(dot.x, dot.y);
+    const opened = await page.waitForFunction(() => !!document.querySelector('.am-popup .ip-big'), null, { timeout: 5000 })
+      .then(() => true, () => false);
+    const focused = await page.evaluate(() => !!document.activeElement?.closest?.('.am-popup'));
+    await page.keyboard.press('Space');
+    const paused = await page.evaluate(() => window.__ui.state().paused);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    const after = await page.evaluate(() => ({
+      paused: window.__ui.state().paused, popup: !!document.querySelector('.am-popup'), search: location.search,
+    }));
+    r = { opened, focused, paused, after };
+  }
+  check('U11. a popup opened by mouse keeps Space for pause',
+    !!r && r.opened && !r.focused && r.paused === true && r.after.paused === false && !r.after.popup && r.after.search === '',
+    JSON.stringify({ dot, ...r }));
+}
+// U12 reloads page 1, so the CSP violations so far are kept for the closing check
+const cspBeforeReload = await page.evaluate(() => window.__cspViolations.slice());
+{
+  // no live events after the reload: rows in the feed can only come from the cache
+  await page.routeWebSocket(/\/websocket$/, () => {});
+  await page.reload({ waitUntil: 'load' });
+  const rows = await page.waitForFunction(() => document.querySelectorAll('#feed-rows > *').length || false,
+    null, { timeout: 2000 }).then((handle) => handle.jsonValue(), () => 0);
+  const kind = await page.waitForFunction(() => window.__ui?.cacheKind?.() ?? false, null, { timeout: 5000 })
+    .then((handle) => handle.jsonValue(), () => null);
+  const recent = await safe(page.evaluate(async () => (await window.__ui.cacheRecent(50)).length));
+  check('U12. the cache survives a reload', kind === 'indexeddb' && recent >= 10 && rows > 0,
+    JSON.stringify({ kind, recent, rows }));
+}
 
 check('4. zero third-party requests', thirdParty.length === 0, thirdParty.slice(0, 3).join(', '));
-check('4. no CSP violations', (await page.evaluate(() => window.__cspViolations)).length === 0);
+{
+  const csp = [...cspBeforeReload, ...await page.evaluate(() => window.__cspViolations)];
+  check('4. no CSP violations', csp.length === 0, csp.slice(0, 3).join(' | '));
+}
 check('4. no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 await page.close();
 
@@ -436,6 +620,9 @@ await page.close();
   await p2.waitForFunction(() => /^\d{1,3}(,\d{3})*$/.test(document.getElementById('band-total')?.textContent ?? '') &&
     !document.getElementById('band').classList.contains('loading'), { timeout: 20000 });
   check('10. band still receives data after map failure (§13.6)', true);
+  check('10. the feed still gets rows after map failure',
+    await p2.waitForFunction(() => document.querySelectorAll('#feed-rows > *').length > 0, null, { timeout: 10000 })
+      .then(() => true, () => false));
   check('10. AttackMapCore setters throw nothing in FAILED', await safe(p2.evaluate(() => {
     const c = window.AttackMapCore;
     c.setFilter({ families: ['shell'] }); c.setLayers('countries'); c.selectCountry('DE');

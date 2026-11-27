@@ -84,3 +84,16 @@ test('junk is ignored and clear empties the session', () => {
   assert.deepEqual(session.ips(), []);
   assert.equal(session.ip('10.0.0.1'), null);
 });
+
+test('add takes the time it was seen, never later than now (the cache seeds the session)', () => {
+  const { clock, session } = clocked();
+  clock.t = 10000;
+  session.add(traffic('203.0.113.47'), 2000);
+  session.add(traffic('203.0.113.47'), 4000);
+  session.add(traffic('198.51.100.1'), 99999);
+  assert.deepEqual((({ count, first, last }) => ({ count, first, last }))(session.ip('203.0.113.47')),
+    { count: 2, first: 2000, last: 4000 });
+  assert.equal(session.ip('198.51.100.1').last, 10000);
+  session.add(traffic('192.0.2.1'), NaN);
+  assert.equal(session.ip('192.0.2.1').last, 10000);
+});

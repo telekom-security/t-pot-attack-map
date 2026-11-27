@@ -54,6 +54,23 @@ export function timeOfDay(d) {
   return validDate(d) ? `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` : DASH;
 }
 
+const EVENT_TIME = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
+
+/** When an attack happened: the server's event_time ('YYYY-MM-DD HH:MM:SS', UTC), else the
+ *  cache's receive time, else fallbackMs. Always a valid Date. */
+export function eventDate(traffic, fallbackMs = Date.now()) {
+  const m = typeof traffic?.event_time === 'string' ? EVENT_TIME.exec(traffic.event_time) : null;
+  if (m) {
+    const [y, mo, d, hh, mm, ss] = m.slice(1).map(Number);
+    const t = Date.UTC(y, mo - 1, d, hh, mm, ss);
+    const back = new Date(t);
+    if (back.getUTCMonth() === mo - 1 && back.getUTCDate() === d && back.getUTCHours() === hh
+      && back.getUTCMinutes() === mm && back.getUTCSeconds() === ss) return back;
+  }
+  if (finite(traffic?.timestamp)) return new Date(traffic.timestamp);
+  return new Date(finite(fallbackMs) ? fallbackMs : Date.now());
+}
+
 export function flagSrc(iso) {
   return `static/flags/${typeof iso === 'string' && ISO2.test(iso) ? iso : 'XX'}.svg`;
 }

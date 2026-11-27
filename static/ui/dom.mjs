@@ -2,7 +2,8 @@
 // attributes go through an allowlist, links and image sources through their own rules.
 // No HTML parsing anywhere; styles that change come in as CSS custom properties.
 
-import { flagSrc } from './format.mjs';
+import { familyColor } from '../families.mjs';
+import { cap, flagSrc } from './format.mjs';
 
 const NS = Object.freeze({ svg: 'http://www.w3.org/2000/svg' });
 
@@ -73,6 +74,20 @@ export function icon(name, className = '') {
 
 export function flagImg(iso) {
   return h('img', { className: 'flag', attrs: { src: flagSrc(iso), alt: '', width: 20, height: 15 } });
+}
+
+const portOf = (v) => {
+  const n = typeof v === 'string' && /^[0-9]{1,5}$/.test(v) ? Number(v) : v;
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+};
+
+/** The protocol pill "SSH 22" in its family's colour (--fam). */
+export function protoPill(protocol, port, family) {
+  const name = cap(protocol, 32).trim() || 'Other';
+  const p = portOf(port);
+  const pill = h('span', { className: 'proto' }, name, p === null ? null : [' ', h('span', { className: 'port', text: p })]);
+  setVar(pill, '--fam', familyColor(family));
+  return pill;
 }
 
 export function clear(node) {

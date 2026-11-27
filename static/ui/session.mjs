@@ -57,11 +57,12 @@ export function createSession({ maxIps = 5000, now = Date.now } = {}) {
   }
 
   return {
-    add(traffic) {
+    /** at: when it was seen (the cache's receive time); live events leave it out */
+    add(traffic, at) {
       if (traffic === null || typeof traffic !== 'object') return;
       const ip = ipOf(traffic.src_ip);
       if (ip === null) return;
-      const t = now();
+      const t = typeof at === 'number' && Number.isFinite(at) ? Math.min(at, now()) : now();
       const protocol = textOf(traffic.protocol, 32);
       const seen = {
         iso: isoOf(traffic.iso_code),

@@ -2,7 +2,7 @@
 // allowlist, links and image sources through their own rules. A small fake document stands in.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { h, icon, flagImg, clear, setVar } from '../../../static/ui/dom.mjs';
+import { h, icon, flagImg, protoPill, clear, setVar } from '../../../static/ui/dom.mjs';
 
 class FakeNode {
   constructor() { this.childNodes = []; this.parentNode = null; }
@@ -164,4 +164,15 @@ test('clear removes every child; setVar sets custom properties only', () => {
   setVar(el, '--x', 0.25);
   setVar(el, 'color', 'red');
   assert.deepEqual([...el.vars], [['--x', '0.25']]);
+});
+
+test('protoPill: the protocol as text, a valid port, the family colour as --fam', () => {
+  const pill = protoPill('<b>SSH</b>', '22', 'shell');
+  assert.equal(pill.getAttribute('class'), 'proto');
+  assert.equal(pill.textContent, '<b>SSH</b> 22');
+  assert.equal(pill.vars.get('--fam'), '#E20074');
+  for (const bad of [0, 70000, '22x', null, NaN]) assert.equal(protoPill('SSH', bad, 'shell').textContent, 'SSH');
+  const other = protoPill('', 5, '__proto__');
+  assert.equal(other.textContent, 'Other 5');
+  assert.equal(other.vars.get('--fam'), '#7A7A85');
 });

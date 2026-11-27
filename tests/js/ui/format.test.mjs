@@ -1,7 +1,7 @@
 // node --test — UI formatting: numbers, shares, change, ago, date and clock, flags, capped text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fmt, share, change, ago, dateLine, clock, timeOfDay, flagSrc, cap } from '../../../static/ui/format.mjs';
+import { fmt, share, change, ago, dateLine, clock, timeOfDay, flagSrc, cap, eventDate } from '../../../static/ui/format.mjs';
 
 const DASH = '\u2013';
 
@@ -66,4 +66,12 @@ test('cap removes control characters, cuts to n and refuses objects', () => {
   assert.equal(cap('\u{1F600}\u{1F600}', 1), '\u{1F600}');
   assert.equal(cap(42), '42');
   for (const bad of [{}, [1], null, undefined]) assert.equal(cap(bad), '');
+});
+
+test('eventDate reads event_time as UTC, else the receive time, else the fallback', () => {
+  assert.equal(eventDate({ event_time: '2026-11-27 12:34:56' }, 0).getTime(), Date.UTC(2026, 10, 27, 12, 34, 56));
+  assert.equal(eventDate({ event_time: '2026-11-27T12:34:56' }, 0).getTime(), Date.UTC(2026, 10, 27, 12, 34, 56));
+  assert.equal(eventDate({ event_time: 'yesterday', timestamp: 5000 }, 0).getTime(), 5000);
+  assert.equal(eventDate({ event_time: '2026-13-45 99:99:99' }, 7000).getTime(), 7000);
+  for (const bad of [null, 'x', {}, { timestamp: NaN }, { timestamp: '12' }]) assert.equal(eventDate(bad, 9000).getTime(), 9000);
 });

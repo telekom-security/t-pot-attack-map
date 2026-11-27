@@ -1180,10 +1180,12 @@ function closePopup() {
 function openPopup(lngLat, node, options) {
     if (mapLifecycle !== 'READY' || !map || !(node instanceof Node)) return null;
     const offset = (options && options.offset !== undefined) ? options.offset : 14;
+    // only a popup opened from the keyboard takes the focus; a mouse user keeps Space for pause
+    const focus = Boolean(options && options.focus === true);
     closePopup();
     let popup;
     try {
-        popup = new maplibregl.Popup({ className: 'am-popup', maxWidth: '360px', closeButton: false, offset: offset });
+        popup = new maplibregl.Popup({ className: 'am-popup', maxWidth: '360px', closeButton: false, offset: offset, focusAfterOpen: focus });
         installPopupClamp(popup);
         popup.setLngLat(lngLat).setDOMContent(node).addTo(map);
     } catch (e) {
