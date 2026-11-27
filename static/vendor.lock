@@ -783,6 +783,7 @@ static/bootstrap.min.css	sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWL
 static/chart.umd.js	sha384-hfkuqrKeWFmnTMWN31VWyoe8xgdTADD11kgxmdpx2uyE6j5Az5uZq6u6AKYYmAOw	vendored	npm:chart.js/dist/chart.umd.js	4.5.1
 static/data/countries.geojson	sha384-qxk2k0gNbdtv0zCoXdp+fyhEVVhvpkUq8r5evd80H7F7xK6CUU7z0zJYxNajlE/B	generated	tools/vendor_countries.mjs	Natural Earth v5.1.2 50m admin-0 map units
 static/data/countries.geojson.gz	sha384-23Xo+DHTzEYZ6n1yYxXjB3Xv0jK5YOGuCWP+te+eb/sYvHRxCyPsm9ot2SKgdQWb	generated	tools/vendor_countries.mjs	Natural Earth v5.1.2 50m admin-0 map units
+static/families.mjs	sha384-SXjQ+168RdH58JUBYkV42MrS3+RaXpO2ShHhhld1vTs+6IJKbanykdcSl8R7CU18	local	repository source	-
 static/fflate.mjs	sha384-SNKgXdor2lJGkzPBg9ywUthk1cf7jcEOGewjMgbgasovEnR+wHQyNIf318oz4E/E	vendored	npm:fflate/esm/browser.js	0.8.2
 static/flags/AD.svg	sha384-NM17S2MPeqPjps6lYJ+yHQJCn7Q8eQg3FKhMUE4nDf+VLELgsdGUBcPci8iuF7C+	vendored	Yummygum/flagpack-core@v2.1.0 (svg/l)	2.1.0
 static/flags/AE.svg	sha384-epPOgnz/Xv/gDYlds4ZK4jOBr9kFxmQL10Vw540tqT17uFxmwKzJ3JLTz43KFDeB	vendored	Yummygum/flagpack-core@v2.1.0 (svg/l)	2.1.0

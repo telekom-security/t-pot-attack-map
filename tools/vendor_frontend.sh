@@ -324,7 +324,7 @@ for name in ("countries.geojson", "countries.geojson.gz"):
             f"Natural Earth {E['NATURAL_EARTH_TAG']} 50m admin-0 map units")
 
 # --- local modules ---
-for name in ("map-boot.mjs", "attack-geometry.mjs", "attack-renderer.mjs"):
+for name in ("map-boot.mjs", "attack-geometry.mjs", "attack-renderer.mjs", "families.mjs"):
     p = static / name
     if p.exists(): add(p, "local", "repository source", "-")
 

@@ -46,6 +46,11 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(family_of("ssh"), "shell")
         self.assertEqual(family_of(None), "other")
 
+    def test_browser_family_table_matches(self):
+        # static/families.mjs is checked against the same fixture (tests/js/families.test.mjs)
+        fixture = json.loads((Path(__file__).parent / "fixtures" / "family_by_protocol.json").read_text())
+        self.assertEqual(fixture, FAMILY_BY_PROTOCOL)
+
 
 if __name__ == "__main__":
     unittest.main()
