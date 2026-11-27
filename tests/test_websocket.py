@@ -2,6 +2,7 @@
 # origin check (CSWSH), connection limit, no echo, slow-consumer isolation,
 # and the header middleware.
 import asyncio
+import json
 import unittest
 
 import aiohttp
@@ -46,11 +47,40 @@ class WebSocketHardeningTest(AioHTTPTestCase):
         self.assertFalse(ws.closed)
         await ws.close()
 
+    async def frames(self, ws, seconds):
+        """Every text frame that arrives within `seconds`."""
+        frames, loop = [], asyncio.get_running_loop()
+        end = loop.time() + seconds
+        while (left := end - loop.time()) > 0:
+            try:
+                msg = await ws.receive(timeout=left)
+            except asyncio.TimeoutError:
+                break
+            if msg.type != aiohttp.WSMsgType.TEXT:
+                break
+            frames.append(msg.data)
+        return frames
+
     async def test_incoming_text_is_not_echoed(self):
+        # demo mode sends Pulses on connect and on its own cadence; none may be the echo
         ws = await self.client.ws_connect('/websocket')
         await ws.send_str('hello?')
-        with self.assertRaises(asyncio.TimeoutError):
-            await ws.receive(timeout=0.5)
+        frames = await self.frames(ws, 0.5)
+        self.assertNotIn('hello?', frames)
+        self.assertTrue(all(json.loads(f)['type'] == 'Pulse' for f in frames))
+        await ws.close()
+
+    async def test_demo_client_receives_a_pulse_per_range_on_connect(self):
+        ws = await self.client.ws_connect('/websocket')
+        pulses = {}
+        for f in await self.frames(ws, 2.0):
+            m = json.loads(f)
+            if m['type'] == 'Pulse':
+                pulses[m['range']] = m
+            if len(pulses) == 3:
+                break
+        self.assertEqual(set(pulses), {'24h', '1h', '1m'})
+        self.assertTrue(all(m['demo'] is True for m in pulses.values()))
         await ws.close()
 
     async def test_connection_limit(self):

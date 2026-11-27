@@ -2,12 +2,14 @@ import datetime
 import os
 import sys
 import time
+import json
 import unittest
+from unittest import mock
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from demo_events import DEMO_CITIES, DEMO_HONEYPOTS, DEMO_SENSORS, DemoEventGenerator
-from demo_pulse import DemoHistory
+from demo_pulse import DemoHistory, DemoStream
 from pulse import PULSE_KEYS, RANGES
 from tpot_catalog import FAMILIES
 
@@ -99,6 +101,81 @@ class DemoHistoryTest(unittest.TestCase):
         t = time.perf_counter()
         history(rate=50.0)
         self.assertLess(time.perf_counter() - t, 2.0)
+
+
+class DemoStreamTest(unittest.TestCase):
+    def stream(self, rate=2.0, burst=0, scenario="basic", backfill=None):
+        gen = DemoEventGenerator(seed=42, scenario=scenario)
+        h = DemoHistory(gen, rate if backfill is None else backfill, NOW)
+        return DemoStream(gen, h, rate=rate, burst=burst, scenario=scenario), h
+
+    def test_first_call_sends_burst_events_then_three_pulses(self):
+        msgs = self.stream(burst=3)[0].due(NOW)
+        self.assertEqual([m["type"] for m in msgs], ["Traffic"] * 4 + ["Pulse"] * 3)
+        self.assertEqual([m["range"] for m in msgs[4:]], ["24h", "1h", "1m"])
+        self.assertTrue(all(m["demo"] is True for m in msgs))
+
+    def test_pulses_follow_the_range_cadence(self):
+        s, seen = self.stream()[0], {k: [] for k in RANGES}
+        for t in range(0, 31):
+            for m in s.due(NOW + t):
+                if m["type"] == "Pulse":
+                    seen[m["range"]].append(t)
+        self.assertEqual(seen, {"24h": [0, 15, 30], "1h": [0, 10, 20, 30], "1m": list(range(0, 31, 4))})
+
+    def test_events_follow_the_rate_and_stats_come_every_ten_seconds(self):
+        s, traffic, stats = self.stream(rate=2.0)[0], 0, []
+        for t in range(0, 31):
+            for m in s.due(NOW + t):
+                traffic += m["type"] == "Traffic"
+                if m["type"] == "Stats":
+                    stats.append(t)
+        self.assertEqual(traffic, 61)
+        self.assertEqual(stats, [10, 20, 30])
+
+    def test_flood_caps_the_interval(self):
+        s = self.stream(rate=2.0, scenario="flood")[0]
+        s.due(NOW)
+        self.assertEqual(sum(m["type"] == "Traffic" for m in s.due(NOW + 0.5)), 25)
+
+    def test_a_long_stall_does_not_replay_every_missed_event(self):
+        s = self.stream(rate=2.0)[0]
+        s.due(NOW)
+        self.assertLessEqual(sum(m["type"] == "Traffic" for m in s.due(NOW + 3600)), 3)
+
+    def test_low_rate_still_wakes_for_pulses(self):
+        s = self.stream(rate=0.001)[0]
+        s.due(NOW)
+        self.assertLessEqual(s.next_wake(NOW), 4.0)
+        self.assertGreaterEqual(s.next_wake(NOW + 100), 0.0)
+
+    def test_events_are_counted_before_the_pulses(self):
+        s, h = self.stream(rate=2.0, burst=5, backfill=0.0)
+        msgs = s.due(NOW)
+        self.assertEqual(next(m for m in msgs if m.get("range") == "1m")["total"], 6)
+
+    def test_counted_events_match_the_pulse(self):
+        s, h = self.stream(rate=2.0)
+        before = h.pulse("1h", NOW)["total"]
+        sent = 0
+        for t in range(0, 11):
+            sent += sum(m["type"] == "Traffic" for m in s.due(NOW + t))
+        self.assertEqual(h.pulse("1h", NOW + 10)["total"] - before, sent)
+
+
+class RedisEntryPointTest(unittest.TestCase):
+    def test_publishes_events_and_a_pulse_per_range(self):
+        import demo_events
+        published = []
+        client = mock.Mock()
+        client.publish.side_effect = lambda channel, data: published.append((channel, json.loads(data)))
+        with mock.patch("redis.Redis.from_url", return_value=client), \
+                mock.patch("time.sleep", side_effect=KeyboardInterrupt), \
+                mock.patch("builtins.print"):
+            demo_events._publish_redis_main(["--publish-redis", "redis://fake", "--demo-burst", "2"])
+        self.assertEqual({c for c, _ in published}, {"attack-map-production"})
+        self.assertEqual([m["type"] for _, m in published], ["Traffic"] * 3 + ["Pulse"] * 3)
+        self.assertEqual([m["range"] for _, m in published[3:]], ["24h", "1h", "1m"])
 
 
 if __name__ == "__main__":

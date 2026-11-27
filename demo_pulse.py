@@ -23,6 +23,9 @@ from pulse import DETAIL_COUNTRIES, RANGES, build_pulse, iso_time
 from tpot_catalog import FAMILIES, family_of, port_to_type
 
 SOURCES_PER_COUNTRY = 5
+STATS_EVERY_S = 10
+MAX_LAG_S = 1.0     # behind schedule by more than this (loop stall, sleep): restart the event clock
+EPSILON_S = 1e-6
 
 
 def curve(t):
@@ -252,3 +255,62 @@ class DemoHistory:
         }
         at = self._when(now)
         return build_pulse(r, overview, lists, at, at, demo=True)
+
+
+class DemoStream:
+    """What the demo sends when: events at the demo rate, Stats every 10 s, one Pulse per range every r.every."""
+
+    def __init__(self, generator, history, rate, burst=0, scenario="basic"):
+        self.generator = generator
+        self.history = history
+        interval = 1.0 / rate if rate > 0 else 0.5
+        if scenario == "flood":
+            interval = min(interval, 0.02)
+        self.interval = interval
+        self.burst = burst
+        self.started = False
+        self.clock = 0.0        # event k is due at clock + k * interval
+        self.sent = 0
+        self.next_stats = 0.0
+        self.next_pulse = {}
+
+    def _event(self, now):
+        event = self.generator.next_event()
+        self.history.count(event, now)
+        return event
+
+    @staticmethod
+    def _after(due, every, now):
+        """The first slot of the series due, due + every, ... that lies after now."""
+        return due + every * (math.floor((now - due) / every + EPSILON_S) + 1)
+
+    def due(self, now):
+        """The messages due at `now`, in send order (every event is counted before the Pulses)."""
+        msgs = []
+        if not self.started:
+            self.started = True
+            msgs = [self._event(now) for _ in range(self.burst + 1)]
+            self.clock, self.sent = now, 1
+            self.next_stats = now + STATS_EVERY_S
+            self.next_pulse = {key: now for key in RANGES}
+        else:
+            if now - (self.clock + self.sent * self.interval) > MAX_LAG_S:
+                self.clock, self.sent = now, 0
+            while self.clock + self.sent * self.interval <= now + EPSILON_S:
+                msgs.append(self._event(now))
+                self.sent += 1
+            if self.next_stats <= now + EPSILON_S:
+                msgs.append(self.generator.stats_message())
+                self.next_stats = self._after(self.next_stats, STATS_EVERY_S, now)
+        for key, r in RANGES.items():
+            if self.next_pulse[key] <= now + EPSILON_S:
+                msgs.append(self.history.pulse(key, now))
+                self.next_pulse[key] = self._after(self.next_pulse[key], r.every, now)
+        return msgs
+
+    def next_wake(self, now):
+        """Seconds until the next message is due; never past the next Pulse."""
+        if not self.started:
+            return 0.0
+        nxt = min(self.clock + self.sent * self.interval, self.next_stats, *self.next_pulse.values())
+        return max(0.0, nxt - now)

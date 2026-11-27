@@ -95,7 +95,7 @@ if [ -n "$HITS" ]; then echo "$HITS"; fail "external host reference in shipped c
 
 step "Demo mode is opt-in only (no default, no env var)"
 if grep -q "action='store_true'" AttackMapServer.py && \
-   ! grep -qE "os\.environ|getenv" demo_events.py; then echo "OK"; else fail "demo-mode safeguards"; fi
+   ! grep -qE "os\.environ|getenv" demo_events.py demo_pulse.py; then echo "OK"; else fail "demo-mode safeguards"; fi
 
 step "No stale 3.0.1 version string in shipped code"
 # comment lines describing 3.0.1 behaviour are history text and allowed (§12.5)

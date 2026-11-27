@@ -304,32 +304,26 @@ def _publish_redis_main(argv=None):
     add_demo_arguments(parser)
     args = parser.parse_args(argv)
 
-    import redis  # lazy: keeps demo_events stdlib-only at import time
+    # lazy: keeps demo_events stdlib-only at import time (demo_pulse imports demo_events)
+    import redis
+    from demo_pulse import DemoHistory, DemoStream
 
     client = redis.Redis.from_url(args.publish_redis)
     gen = DemoEventGenerator(seed=args.demo_seed, scenario=args.demo_scenario)
-    interval = 1.0 / args.demo_rate if args.demo_rate > 0 else 0.5
-    if args.demo_scenario == "flood":
-        interval = min(interval, 0.02)
+    stream = DemoStream(gen, DemoHistory(gen, args.demo_rate, time.time()), args.demo_rate,
+                        burst=args.demo_burst, scenario=args.demo_scenario)
 
     print(DEMO_BANNER)
     last_banner = time.monotonic()
-    last_stats = time.monotonic()
-
-    for _ in range(args.demo_burst):
-        client.publish(args.channel, json.dumps(gen.next_event()))
 
     try:
         while True:
-            client.publish(args.channel, json.dumps(gen.next_event()))
-            now = time.monotonic()
-            if now - last_stats >= 10:
-                client.publish(args.channel, json.dumps(gen.stats_message()))
-                last_stats = now
-            if now - last_banner >= 60:
+            for message in stream.due(time.time()):
+                client.publish(args.channel, json.dumps(message))
+            if time.monotonic() - last_banner >= 60:
                 print(DEMO_BANNER)
-                last_banner = now
-            time.sleep(interval)
+                last_banner = time.monotonic()
+            time.sleep(stream.next_wake(time.time()))
     except KeyboardInterrupt:
         print("\nDemo publisher stopped.")
 

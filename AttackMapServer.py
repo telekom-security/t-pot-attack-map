@@ -17,6 +17,7 @@ import redis.asyncio as redis
 from aiohttp import web
 
 from demo_events import DEMO_BANNER, DemoEventGenerator, add_demo_arguments
+from demo_pulse import DemoHistory, DemoStream
 from pulse import RANGES, REPLAY_FACTOR, VIEWERS_KEY, VIEWERS_REFRESH_S, VIEWERS_TTL_S
 
 # Configuration defaults (override via CLI flags, HANDOFF-v2 D21)
@@ -196,35 +197,28 @@ async def redis_subscriber(websockets, pulses):
             await asyncio.sleep(5)
 
 
-async def demo_publisher(websockets, args):
-    """Demo mode (D20): synthetic events straight to the connected websockets.
-    No Redis, no Elasticsearch. Banner at start and every 60 s; every message
-    carries "demo": true."""
+async def demo_publisher(websockets, args, pulses):
+    """Demo mode (D20): synthetic events, Stats and Pulses straight to the
+    connected websockets. No Redis, no Elasticsearch. Banner at start and
+    every 60 s; every message carries "demo": true."""
     generator = DemoEventGenerator(seed=args.demo_seed, scenario=args.demo_scenario)
-    interval = 1.0 / args.demo_rate if args.demo_rate > 0 else 0.5
-    if args.demo_scenario == "flood":
-        interval = min(interval, 0.02)
-
-    async def send(message):
-        await broadcast(websockets, json.dumps(message))
+    history = DemoHistory(generator, args.demo_rate, time.time())
+    stream = DemoStream(generator, history, args.demo_rate,
+                        burst=args.demo_burst, scenario=args.demo_scenario)
 
     print(DEMO_BANNER)
     last_banner = time.monotonic()
-    last_stats = time.monotonic()
-
-    for _ in range(args.demo_burst):
-        await send(generator.next_event())
 
     while True:
-        await send(generator.next_event())
-        now = time.monotonic()
-        if now - last_stats >= 10:
-            await send(generator.stats_message())
-            last_stats = now
-        if now - last_banner >= 60:
+        for message in stream.due(time.time()):
+            data = json.dumps(message)
+            if message["type"] == "Pulse":
+                remember_pulse(pulses, data, time.monotonic())
+            await broadcast(websockets, data)
+        if time.monotonic() - last_banner >= 60:
             print(DEMO_BANNER)
-            last_banner = now
-        await asyncio.sleep(interval)
+            last_banner = time.monotonic()
+        await asyncio.sleep(stream.next_wake(time.time()))
 
 async def my_websocket_handler(request):
     # CSWSH protection: a browser handshake carries an Origin header, and it
@@ -272,7 +266,7 @@ async def start_background_tasks(app):
     app['background_tasks'] = []
     args = app['args']
     if args is not None and args.demo:
-        app['event_source'] = asyncio.create_task(demo_publisher(app['websockets'], args))
+        app['event_source'] = asyncio.create_task(demo_publisher(app['websockets'], args, app['pulses']))
     else:
         app['event_source'] = asyncio.create_task(redis_subscriber(app['websockets'], app['pulses']))
         app['viewer_redis'] = redis.Redis.from_url(redis_url)
