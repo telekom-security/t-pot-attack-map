@@ -20,6 +20,8 @@ import json
 import random
 import time
 
+from tpot_catalog import family_of
+
 SCENARIOS = ("basic", "antimeridian", "single-location", "flood")
 
 DEMO_BANNER = (
@@ -29,9 +31,9 @@ DEMO_BANNER = (
     "======================================================================="
 )
 
-# Curated protocol subset. Colours and port mapping are duplicated from the
-# single source of truth in DataServer.py:30 (service_rgb) and DataServer.py:85
-# (PORT_MAP) so that DataServer.py and its tests stay untouched (HANDOFF §11 WP1).
+# Curated protocol subset. Colours are duplicated from DataServer.py
+# (service_rgb); ports and families come from tpot_catalog.py (PORT_MAP,
+# family_of).
 # Ordered so the first len(DEMO_PROTOCOLS) events cover every protocol once.
 DEMO_PROTOCOLS = [
     # (protocol, color, dst_port)
@@ -94,9 +96,9 @@ DEMO_SENSORS = [
     ("demo-sensor-sea", "10.10.0.3", "United States", "US", 47.6062, -122.3321),   # Seattle
 ]
 
-# Real honeypot names (subset of the DataServer.py ES query list).
+# Real honeypot names (subset of tpot_catalog.HONEYPOT_TYPES).
 DEMO_HONEYPOTS = [
-    "Cowrie", "Dionaea", "Honeytrap", "Sentrypeer", "Tanner",
+    "Cowrie", "Dionaea", "Honeytrap", "Sentrypeer", "Galah",
     "Heralding", "ConPot", "Mailoney", "ElasticPot", "RDPHoneypot",
 ]
 
@@ -190,13 +192,14 @@ class DemoEventGenerator:
     # -- public API -------------------------------------------------------
 
     def next_event(self):
-        """One Traffic message — exactly the DataServer.py:362-384 field set
-        plus "demo": true."""
+        """One Traffic message — exactly the DataServer.push field set
+        (including "family") plus "demo": true."""
         city, country, iso, continent, lat, lng = self._pick_city()
         hostname, dst_ip, _dst_country, dst_iso, dst_lat, dst_lng = self._pick_sensor(city)
         protocol, color, dst_port = self._pick_protocol()
         event = {
             "protocol": protocol,
+            "family": family_of(protocol),
             "color": color,
             "iso_code": iso,
             "honeypot": self.rng.choice(DEMO_HONEYPOTS),

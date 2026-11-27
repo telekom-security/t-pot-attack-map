@@ -8,6 +8,8 @@ import redis
 from elasticsearch import Elasticsearch
 from tzlocal import get_localzone
 
+from tpot_catalog import HONEYPOT_TYPES, PORT_MAP, family_of, port_to_type  # noqa: F401
+
 # Configuration defaults (override via CLI flags, HANDOFF-v2 D21)
 DEFAULT_ES_URL = 'http://elasticsearch:9200'
 DEFAULT_REDIS_HOST = 'map_redis'
@@ -82,69 +84,6 @@ service_rgb = {
     'OTHER': '#78909C'
 }
 
-# Port to Protocol Mapping
-PORT_MAP = {
-    19: "CHARGEN",
-    20: "FTP-DATA",
-    21: "FTP",
-    22: "SSH",
-    2222: "SSH",
-    23: "TELNET",
-    2223: "TELNET",
-    25: "SMTP",
-    42: "WINS",
-    53: "DNS",
-    67: "DHCP",
-    69: "TFTP",
-    80: "HTTP",
-    81: "HTTP",
-    104: "DICOM",
-    110: "POP3",
-    123: "NTP",
-    135: "RPC",
-    143: "IMAP",
-    161: "SNMP",
-    389: "LDAP",
-    443: "HTTPS",
-    445: "SMB",
-    465: "SMTPS",
-    587: "EMAIL",
-    623: "IPMI",
-    631: "IPP",
-    993: "IMAPS",
-    995: "POP3S",
-    1025: "NFS",
-    1080: "SOCKS",
-    1433: "SQL",
-    1521: "ORACLE",
-    1723: "PPTP",
-    1883: "MQTT",
-    1900: "SSDP",
-    2404: "IEC104",
-    2575: "HL7",
-    3306: "MYSQL",
-    3389: "RDP",
-    5000: "IPSEC",
-    5060: "SIP",
-    5061: "SIP",
-    5432: "POSTGRESQL",
-    5555: "ADB",
-    5900: "VNC",
-    6379: "REDIS",
-    6667: "IRC",
-    8080: "HTTP",
-    8888: "HTTP",
-    8443: "HTTPS",
-    9100: "JETDIRECT",
-    9200: "ELASTICSEARCH",
-    10001: "INDUSTRIAL",
-    11112: "DICOM",
-    11211: "MEMCACHED",
-    27017: "MONGODB",
-    50100: "SCADA"
-}
-
-
 def connect_redis(redis_ip):
     global redis_client
     try:
@@ -175,14 +114,7 @@ def get_honeypot_stats(timedelta):
             "filter": [
                 {
                     "terms": {
-                        "type.keyword": [
-                            "Adbhoney", "Beelzebub", "Ciscoasa", "CitrixHoneypot", "ConPot",
-                            "Cowrie", "Ddospot", "Dicompot", "Dionaea", "ElasticPot", 
-                            "Endlessh", "Galah", "Glutton", "Go-pot", "H0neytr4p", "Hellpot", "Heralding", 
-                            "Honeyaml", "Honeytrap", "Honeypots", "Log4pot", "Ipphoney", "Mailoney", 
-                            "Medpot", "Miniprint", "RDPHoneypot", "Redishoneypot", "Sentrypeer", "Tanner",
-                            "Wordpot"
-                        ]
+                        "type.keyword": list(HONEYPOT_TYPES)
                     }
                 },
                 {
@@ -227,12 +159,7 @@ def build_event_query(gt_ts, lte_ts):
             "must": [
                 {
                     "query_string": {
-                        "query": (
-                            "type:(Adbhoney OR Beelzebub OR Ciscoasa OR CitrixHoneypot OR ConPot OR Cowrie "
-                            "OR Ddospot OR Dicompot OR Dionaea OR ElasticPot OR Endlessh OR Galah OR Glutton OR Go-pot OR H0neytr4p "
-                            "OR Hellpot OR Heralding OR Honeyaml OR Honeypots OR Honeytrap OR Ipphoney OR Log4pot OR Mailoney "
-                            "OR Medpot OR Miniprint OR RDPHoneypot OR Redishoneypot OR Sentrypeer OR Tanner OR Wordpot)"
-                        )
+                        "query": "type:(" + " OR ".join(HONEYPOT_TYPES) + ")"
                     }
                 }
             ],
@@ -451,13 +378,6 @@ def process_data(hit):
         return None
 
 
-def port_to_type(port):
-    try:
-        return PORT_MAP.get(int(port), "OTHER")
-    except Exception:
-        return "OTHER"
-
-
 def push(alerts):
     global event_count
 
@@ -488,6 +408,7 @@ def push(alerts):
 
         json_data = {
             "protocol": alert["protocol"],
+            "family": family_of(alert["protocol"]),
             "color": alert["color"],
             "iso_code": alert["iso_code"],
             "honeypot": alert["honeypot"],

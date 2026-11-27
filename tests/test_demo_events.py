@@ -15,7 +15,7 @@ EXPECTED_TRAFFIC_KEYS = {
     "protocol", "color", "iso_code", "honeypot", "src_port", "event_time",
     "src_lat", "src_ip", "ip_rep", "type", "dst_long", "continent_code",
     "dst_lat", "event_count", "country", "src_long", "dst_port", "dst_ip",
-    "dst_iso_code", "dst_country_name", "tpot_hostname", "demo",
+    "dst_iso_code", "dst_country_name", "tpot_hostname", "demo", "family",
 }
 
 # ISO codes the fixtures must exercise (HANDOFF §11 WP1 / §8.5).
@@ -43,6 +43,15 @@ class TestDemoEvents(unittest.TestCase):
         for event in take(gen, 50):
             self.assertEqual(set(event.keys()), EXPECTED_TRAFFIC_KEYS)
             self.assertEqual(event["type"], "Traffic")
+
+    def test_family_matches_protocol(self):
+        from tpot_catalog import family_of
+        for e in take(DemoEventGenerator(seed=7, base_time=BASE_TIME), 50):
+            self.assertEqual(e["family"], family_of(e["protocol"]))
+
+    def test_demo_honeypots_are_known_types(self):
+        from tpot_catalog import HONEYPOT_TYPES
+        self.assertLessEqual(set(demo_events.DEMO_HONEYPOTS), set(HONEYPOT_TYPES))
 
     def test_every_event_is_demo(self):
         for scenario in demo_events.SCENARIOS:

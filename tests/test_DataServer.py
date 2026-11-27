@@ -113,5 +113,32 @@ class TestDataServerTiming(unittest.TestCase):
         # Verify that we are using the new datetime logic (checking if datetime.now was called)
         self.assertTrue(mock_datetime_class.now.called)
 
+class TestCatalogInDataServer(unittest.TestCase):
+    def test_stats_query_uses_the_landing_type_list(self):
+        from tpot_catalog import HONEYPOT_TYPES
+        filters = DataServer.get_honeypot_stats("1m")["bool"]["filter"]
+        terms = next(f["terms"]["type.keyword"] for f in filters if "terms" in f)
+        self.assertEqual(terms, list(HONEYPOT_TYPES))
+        self.assertIn({"exists": {"field": "geoip.ip"}}, filters)
+
+    def test_push_adds_family(self):
+        import json
+        alert = {
+            "event_time": "2026-11-27 12:00:00", "country": "Germany", "src_ip": "198.51.100.7",
+            "ip_rep": "known attacker", "protocol": "SSH", "honeypot": "Cowrie",
+            "tpot_hostname": "hive", "color": "#FF9800", "iso_code": "DE", "src_port": 40000,
+            "latitude": 50.1, "longitude": 8.7, "dst_lat": 50.1, "dst_long": 8.7,
+            "continent_code": "EU", "dst_port": 22, "dst_ip": "10.0.0.1",
+            "dst_iso_code": "DE", "dst_country_name": "Germany",
+        }
+        client = MagicMock()
+        with patch("DataServer.connect_redis", return_value=client), \
+                patch.object(DataServer, "output_text", "DISABLED"):
+            DataServer.push([alert])
+        published = json.loads(client.publish.call_args[0][1])
+        self.assertEqual(published["family"], "shell")
+        self.assertEqual(published["color"], "#FF9800")
+
+
 if __name__ == '__main__':
     unittest.main()

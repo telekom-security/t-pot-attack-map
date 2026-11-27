@@ -14,6 +14,7 @@ from DataServer import (
     close_cursor,
     fetch_new_events,
 )
+from tpot_catalog import HONEYPOT_TYPES
 
 CAP = EVENT_PAGE_SIZE * MAX_EVENT_PAGES_PER_POLL
 
@@ -55,6 +56,12 @@ class StubEs:
                          len(self.hits))
         page = self.hits[start:start + kwargs["size"]]
         return {"pit_id": "pit-1", "hits": {"hits": page}}
+
+
+class EventQueryTest(unittest.TestCase):
+    def test_event_query_uses_the_landing_type_list(self):
+        query = build_event_query("a", "b")["bool"]["must"][0]["query_string"]["query"]
+        self.assertEqual(query, "type:(" + " OR ".join(HONEYPOT_TYPES) + ")")
 
 
 class FetchNewEventsTest(unittest.TestCase):
