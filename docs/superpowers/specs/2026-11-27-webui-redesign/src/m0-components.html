@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>M0 · Attack Map · building blocks</title>
+<link rel="stylesheet" href="assets/mock.css">
+</head>
+<body>
+<main class="sheet-page" id="sheet">
+  <h1>Attack Map · building blocks</h1>
+  <p class="lead">Every piece of the new interface, drawn with the tokens and type of the T-Pot 24.04.2 landing page. One dark theme. Numbers use tabular figures; the zero of Atkinson Hyperlegible Next is slashed so 0 and O never mix in an IP address.</p>
+
+  <section>
+    <h3>Colour tokens · shared with the landing page</h3>
+    <div class="swatches" id="swatches"></div>
+  </section>
+
+  <section>
+    <h3>Protocol families · line, legend and filter</h3>
+    <div class="fam-grid" id="fams"></div>
+    <p class="legend-note" style="margin-top:12px">Every family colour has at least 4.2 : 1 contrast on land and water. Closest pair in simulation: 11.8 ΔE (protan, web / remote desktop), 16.8 ΔE (deutan). Colour is never the only cue: chips carry names, the feed shows the exact protocol and port, and "Other" is drawn thinner and without glow.</p>
+  </section>
+
+  <section>
+    <h3>Type</h3>
+    <div class="type-row">
+      <span style="font-family:var(--display);font-size:34px;line-height:40px">Attack Map</span>
+      <span class="big" style="margin:0">412,857</span>
+      <span style="font-size:22px;font-weight:700" class="num">+6.1 %</span>
+      <span style="font-size:16px">Attacks in the last 24 hours</span>
+      <span style="font-size:15px" class="ipk num">203.0.113.47</span>
+      <span style="font-size:13px" class="mist">updated 12 s ago · every 60 s</span>
+    </div>
+  </section>
+
+  <div class="grid3">
+    <section>
+      <h3>Menus · range and layers</h3>
+      <div class="static row-wrap" style="align-items:flex-start" id="menus"></div>
+    </section>
+    <section>
+      <h3>Buttons</h3>
+      <div class="row-wrap" id="buttons"></div>
+      <div class="row-wrap" style="margin-top:16px">
+        <button class="mini-button">Show all</button>
+        <button class="mini-button hover">Hover</button>
+        <button class="mini-button primary"><svg class="i" viewBox="0 0 16 16"><use href="#i-filter"/></svg>Only China on the map</button>
+        <button class="mini-button focus-demo">Keyboard focus</button>
+      </div>
+      <div class="tabs" style="padding:16px 0 0"><button class="tab" aria-selected="true">Countries</button><button class="tab">Sources</button><button class="tab">Services</button><button class="tab">Honeypots</button><button class="tab">Sensors</button></div>
+    </section>
+    <section>
+      <h3>Connection · live pill</h3>
+      <div class="row-wrap" id="pills"></div>
+      <p class="legend-note" style="margin-top:10px">The ring fills until the next poll, as on the landing page. Offline uses warn; paused stops the feed, never the numbers.</p>
+      <h3 style="margin-top:22px">Family chips · on, off, solo</h3>
+      <div class="static"><div class="chips" style="justify-content:flex-start;max-width:none" id="chipdemo"></div></div>
+      <p class="legend-note" style="margin-top:10px">Click toggles a family. Alt-click or double-click shows only that family.</p>
+    </section>
+  </div>
+
+  <div class="grid3">
+    <section>
+      <h3>Facts</h3>
+      <div class="static"><ul class="facts" style="grid-template-columns:repeat(2,170px);gap:14px 18px" id="facts"></ul></div>
+    </section>
+    <section>
+      <h3>Ranking rows</h3>
+      <div class="static"><div class="panel" style="width:100%"><ul class="rank" data-fill="countries" data-opt='{"n":3}'></ul></div></div>
+    </section>
+    <section>
+      <h3>Reputation and protocol pills</h3>
+      <div class="row-wrap">
+        <span class="rep">known attacker</span><span class="rep">mass scanner</span><span class="rep">bot, crawler</span><span class="rep">tor exit node</span>
+      </div>
+      <div class="row-wrap" style="margin-top:14px" id="protos"></div>
+    </section>
+  </div>
+
+  <section>
+    <h3>Live feed row</h3>
+    <div class="static"><div class="panel" style="width:780px"><ul class="feed-rows" data-fill="feed" data-opt='{"n":3}'></ul></div></div>
+  </section>
+
+  <div class="grid3">
+    <section>
+      <h3>Map symbols</h3>
+      <div class="demo-box"><svg id="symbols" viewBox="0 0 420 150" width="100%" height="150" aria-hidden="true"></svg></div>
+      <p class="legend-note" style="margin-top:10px">Hive: sensor of this T-Pot, with its name. Dot: an attacker, with a ring while selected. Line: one attack, coloured by family, head glows on arrival.</p>
+    </section>
+    <section>
+      <h3>Shading · far out and up close</h3>
+      <div class="demo-box">
+        <div class="legend-note" style="margin-bottom:6px">Countries (square-root scale)</div>
+        <div class="ramp choro"></div>
+        <div class="row-wrap legend-note" style="justify-content:space-between;width:320px;margin-top:4px"><span>0</span><span>61,204</span></div>
+        <div class="legend-note" style="margin:14px 0 6px">Heatmap (from zoom 4)</div>
+        <div class="ramp heat"></div>
+        <div class="row-wrap legend-note" style="justify-content:space-between;width:320px;margin-top:4px"><span>few</span><span>many</span></div>
+      </div>
+    </section>
+    <section>
+      <h3>Keyboard</h3>
+      <div class="demo-box">
+        <ul class="keys" id="keys"></ul>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="assets/world.js"></script>
+<script src="assets/mock.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+  const I = Mock.icon;
+  const tokens = [["Ink", "#000000", "page, water"], ["Deep", "#010E15", "land"], ["Comb", "#1C000E", "hover, chips"], ["Comb lit", "#38001D", "lines, honeycomb"],
+    ["Wax", "#67003A", "icon boxes, pills"], ["Magenta", "#E20074", "brand, live, focus"], ["Rosé", "#E89BC2", "remote desktop"], ["Petrol", "#014463", "borders"],
+    ["Key", "#5B9CC4", "IP addresses, web"], ["Mist", "#97B4D3", "labels, notes"], ["Glass", "#ECEFF9", "text, files"], ["Ash", "#A2A2AD", "inactive"],
+    ["Dim ash", "#7A7A85", "other protocols"], ["OK", "#3FA34D", "ICS, IoT, medical"], ["Warn", "#F4B400", "offline, databases"], ["Error", "#E8453C", "errors only"]];
+  document.getElementById("swatches").innerHTML = tokens.map(([n, c, u]) =>
+    `<div class="swatch" style="--c:${c}"><div class="c"></div><div class="t"><b>${n}</b><span>${c} · ${u}</span></div></div>`).join("");
+
+  document.getElementById("fams").innerHTML = Mock.FAMILIES.map((f) =>
+    `<div class="fam"><svg class="line" viewBox="0 0 44 44"><defs><linearGradient id="fg-${f.id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${f.hex}" stop-opacity="0"/><stop offset="1" stop-color="${f.hex}" stop-opacity="${f.id === "other" ? 0.85 : 1}"/></linearGradient></defs><path d="M3 40 Q 8 6 38 8" fill="none" stroke="url(#fg-${f.id})" stroke-width="${f.id === "other" ? 1.5 : 2.2}"/><circle cx="38" cy="8" r="3.4" fill="${f.hex}"${f.id === "other" ? "" : ` style="filter:drop-shadow(0 0 4px ${f.hex})"`}/></svg><b>${f.name}</b><span>${f.protos}</span></div>`).join("");
+
+  document.getElementById("menus").innerHTML =
+    Shell.rangeMenu(true).replace('class="menu open"', 'class="menu open" style="width:230px"') +
+    Shell.layersMenu(true).replace('class="menu open"', 'class="menu open" style="width:260px"');
+
+  document.getElementById("buttons").innerHTML = [
+    `<button class="icon-button" title="Sound">${I("mute")}</button>`,
+    `<button class="icon-button hover">${I("drawer")}</button>`,
+    `<button class="icon-button" aria-pressed="true">${I("drawer")}</button>`,
+    `<button class="icon-button">${I("wall")}</button>`,
+    `<button class="icon-button">${I("sliders")}</button>`,
+    `<div class="ctl" style="position:static;flex-direction:row"><div class="ctl-group" style="flex-direction:row"><button>${I("plus")}</button><button>${I("minus")}</button></div><div class="ctl-group" style="flex-direction:row"><button>${I("target")}</button><button aria-pressed="true">${I("globe")}</button></div></div>`,
+  ].join("");
+
+  const ring = '<svg class="ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle class="ring-track" cx="8" cy="8" r="6.5"/><circle class="ring-fill" cx="8" cy="8" r="6.5"/><path class="ring-dot" d="M8 4.5l3 1.75v3.5L8 11.5 5 9.75v-3.5z"/></svg>';
+  document.getElementById("pills").innerHTML = [["live", "live"], ["wait", "connecting"], ["down", "offline"], ["paused", "paused"]]
+    .map(([s, l]) => `<span class="live" data-state="${s}">${ring}${l}</span>`).join("");
+
+  document.getElementById("chipdemo").innerHTML = Mock.FAMILIES.slice(0, 3).map((f, i) =>
+    `<button class="chip${i === 2 ? " solo" : ""}" style="--fc:var(${f.css})" aria-pressed="${i === 1 ? "false" : "true"}">${f.name} <span class="pct">${f.share.toFixed(1)} %</span></button>`).join("");
+
+  const fact = (ic, v, l) => `<li class="fact"><span class="fact-icon">${I(ic, "i-20" + (ic === "trend" ? "" : " solid"))}</span><span class="fact-value">${v}</span><span class="fact-label">${l}</span></li>`;
+  document.getElementById("facts").innerHTML = fact("trend", "+6.1 %", "vs previous 24 h") + fact("bolt", "2 s ago", "latest attack") + fact("pin", "18,402", "sources") + fact("hex", "21", "honeypots hit");
+
+  document.getElementById("protos").innerHTML = [["SSH", 22, "shell"], ["HTTP", 80, "web"], ["SMB", 445, "files"], ["RDP", 3389, "desktop"], ["REDIS", 6379, "data"], ["IEC104", 2404, "ics"], ["SMTP", 25, "other"]]
+    .map(([n, p, f]) => Mock.proto(n, p, f)).join("");
+
+  document.getElementById("keys").innerHTML = [["f", "wall mode on and off"], ["space", "pause the live feed"], ["d", "analysis drawer"], ["/", "find an IP, country, port"], ["g", "globe or flat map"], ["b", "fold the band"], ["Esc", "close the open card"]]
+    .map(([k, d]) => `<li><span><span class="kbd">${k}</span></span><span>${d}</span></li>`).join("");
+
+  const S = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("symbols");
+  const el = (t, a, p) => { const e = document.createElementNS(S, t); for (const k in a) e.setAttribute(k, a[k]); (p || svg).appendChild(e); return e; };
+  const hex = (cx, cy, r) => Array.from({ length: 6 }, (_, i) => { const a = Math.PI / 6 + i * Math.PI / 3; return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`; }).join(" ");
+  const defs = el("defs", {});
+  const glow = el("filter", { id: "glow", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs);
+  el("feGaussianBlur", { stdDeviation: 2.2, result: "b" }, glow);
+  const m = el("feMerge", {}, glow); el("feMergeNode", { in: "b" }, m); el("feMergeNode", { in: "SourceGraphic" }, m);
+  const lg = el("linearGradient", { id: "sg", gradientUnits: "userSpaceOnUse", x1: 250, y1: 120, x2: 400, y2: 40 }, defs);
+  el("stop", { offset: 0, "stop-color": "#E20074", "stop-opacity": 0 }, lg); el("stop", { offset: 1, "stop-color": "#E20074" }, lg);
+  [26, 17].forEach((r, i) => el("polygon", { points: hex(60, 75, r), class: "hive-ring", "stroke-opacity": i ? 0.4 : 0.14 }));
+  el("polygon", { points: hex(60, 75, 8.5), class: "hive-shell", filter: "url(#glow)" });
+  el("polygon", { points: hex(60, 75, 3.6), class: "hive-core" });
+  const lab = el("g", { class: "hive-label" }); el("rect", { x: 92, y: 64, width: 84, height: 22, rx: 11 }, lab);
+  const tx = el("text", { x: 101, y: 79.5, "font-size": 12.5 }, lab); tx.textContent = "tpot-hive";
+  el("circle", { cx: 220, cy: 75, r: 4.5, fill: "none", stroke: "#5B9CC4", "stroke-opacity": 0.35 }); el("circle", { cx: 220, cy: 75, r: 1.8, fill: "#5B9CC4" });
+  el("circle", { cx: 220, cy: 75, r: 11, fill: "none", stroke: "#ECEFF9", "stroke-width": 2 });
+  el("path", { d: "M250 120 Q 300 30 400 40", fill: "none", stroke: "url(#sg)", "stroke-width": 1.8 });
+  el("circle", { cx: 400, cy: 40, r: 3, fill: "#E20074", filter: "url(#glow)" });
+
+  Mock.sprite();
+  Mock.fillAll();
+</script>
+</body>
+</html>

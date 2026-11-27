@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>M4 · Attack Map · wall mode</title>
+<link rel="stylesheet" href="assets/mock.css">
+</head>
+<body class="app kiosk">
+<div id="header"></div>
+<div id="band"></div>
+<main class="stage">
+  <svg class="world" id="world" aria-hidden="true"></svg>
+
+  <div class="toast"><svg class="i" viewBox="0 0 16 16"><use href="#i-keyboard"/></svg>Wall mode · <span class="kbd">f</span> or <span class="kbd">Esc</span> to leave</div>
+
+  <aside class="panel top-panel">
+    <div class="panel-head"><h2>Top sources · last 24 hours</h2><span class="dots"><i></i><i class="on"></i><i></i><i></i><i></i></span></div>
+    <ul class="rank kiosk-src" id="ksrc"></ul>
+    <div class="panel-foot"><span>next: Top services in 9 s</span><span>updated 4 s ago</span></div>
+  </aside>
+
+  <section class="panel feed">
+    <div class="panel-head"><h2>Live attacks</h2><span class="mist num">≈ 287 / min</span></div>
+    <ul class="feed-rows" data-fill="feed" data-opt='{"n":6}'></ul>
+  </section>
+
+  <div class="chips" data-fill="chips" data-opt='{}'></div>
+  <p class="attrib">© OpenStreetMap contributors · Protomaps</p>
+</main>
+<script src="assets/world.js"></script>
+<script src="assets/mock.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+  document.getElementById("header").outerHTML = Shell.header({ kiosk: true });
+  document.getElementById("band").outerHTML = Shell.band();
+  Mock.sprite();
+  Mock.fillAll();
+  Mock.band();
+  const src = [["203.0.113.47", "CN", 9412], ["198.51.100.23", "NL", 7880], ["192.0.2.181", "US", 6305], ["203.0.113.209", "RU", 4977],
+    ["198.51.100.140", "BR", 3612], ["192.0.2.66", "DE", 2904], ["203.0.113.12", "IN", 2480], ["198.51.100.77", "VN", 2116],
+    ["192.0.2.250", "RO", 1987], ["203.0.113.98", "ID", 1744]];
+  document.getElementById("ksrc").innerHTML = src.map(([ip, iso, n]) =>
+    `<li>${Mock.flag(iso)}<span class="name ipk">${ip}</span><span class="bar"><i style="--w:${Math.round(100 * n / 9412)}%"></i></span><span class="count">${Mock.fmt(n)}</span><span class="share">${(100 * n / 412857).toFixed(1)} %</span></li>`).join("");
+  Mock.world(document.getElementById("world"), { arcs: 80, seed: 3, padRight: 530 });
+</script>
+</body>
+</html>

@@ -108,10 +108,10 @@ Anti-goals (it fails even if it works)
 2. **New UI shell on the existing map core.** A new `index.html` and
    stylesheet, the UI split into small ES modules without a build step,
    inline SVG icons and own SVG charts. `map-boot.mjs`,
-   `attack-renderer.mjs`, `attack-geometry.mjs`, `cache-bridge.js`,
-   MapLibre and PMTiles stay. `DataServer.py` gains a "Pulse" message with
-   landing-page semantics. Bootstrap, Font Awesome, Inter, JetBrains Mono and
-   Chart.js go.
+   `attack-renderer.mjs`, `attack-geometry.mjs`, MapLibre and PMTiles stay;
+   the event cache moves into its own module (section 8). `DataServer.py`
+   gains a "Pulse" message with landing-page semantics. Bootstrap,
+   Font Awesome, Inter, JetBrains Mono, Chart.js and `cache-bridge.js` go.
 3. **Framework rewrite with a bundler.** Fastest to grow later, but it
    breaks the vendoring and SRI model, adds a toolchain to a project that
    ships plain files, and throws away a tested map core.

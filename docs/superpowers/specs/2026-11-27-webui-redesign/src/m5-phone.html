@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M5 · Attack Map · phone</title>
+<link rel="stylesheet" href="assets/mock.css">
+</head>
+<body class="app phone">
+<div id="header"></div>
+<div id="band"></div>
+<main class="stage">
+  <svg class="world" id="world" aria-hidden="true"></svg>
+  <div id="ctl"></div>
+  <section class="sheet" aria-label="Live and top lists">
+    <div class="grab"></div>
+    <div class="tabs" role="tablist"><button class="tab" aria-selected="true">Live</button><button class="tab">Countries</button><button class="tab">Sources</button><button class="tab">More</button></div>
+    <ul class="feed-rows" data-fill="feed" data-opt='{"n":5,"compact":true}'></ul>
+    <div class="chips" data-fill="chips" data-opt='{}'></div>
+  </section>
+</main>
+<script src="assets/world.js"></script>
+<script src="assets/mock.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+  document.getElementById("header").outerHTML = Shell.header({ phone: true });
+  document.getElementById("band").outerHTML = Shell.band({ phone: true });
+  document.getElementById("ctl").outerHTML = Shell.ctl({ phone: true });
+  Mock.sprite();
+  Mock.fillAll();
+  Mock.world(document.getElementById("world"), { arcs: 34, seed: 5, centerLon: 40, centerLat: 30 });
+</script>
+</body>
+</html>

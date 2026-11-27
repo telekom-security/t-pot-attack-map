@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, aiohttp 3.14.3, elasticsearch 9.3.0, redis 8.1.0, unittest; Elasticsearch aggregations (filter, date_histogram, terms, cardinality, max, top_hits).
 
-**Spec:** `docs/superpowers/specs/2026-11-27-webui-redesign-design.md`, sections 7.1 to 7.3, 10 and 12, and decisions 6 and 12 to 14 in section 11. This plan ships on its own. The current UI ignores `Pulse` (Task 5) and reads `Traffic` as before. Plan B (`2026-11-27-webui-shell.md`) builds the UI on top of it.
+**Spec:** `docs/superpowers/specs/2026-11-27-webui-redesign-design.md`, sections 7.1 to 7.3, 10 and 12, and decisions 6 and 12 to 14 in section 11. This plan ships on its own. The current UI ignores `Pulse` (Task 5) and reads `Traffic` as before. Plan B (`2026-11-27-map-core.md`) builds the map core and Plan C (`2026-11-27-webui-shell.md`) the UI on top of it.
 
 ## Global Constraints
 
