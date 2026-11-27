@@ -1525,6 +1525,20 @@ async function loadStyle(theme, hdr, url) {
     return style;
 }
 
+// The dark style's water_honeycomb layer needs this pattern. A missing image
+// only costs the texture, never the map, so this never rejects.
+async function loadHoneycomb() {
+    try {
+        const img = new Image();
+        img.src = new URL('static/images/honeycomb.svg', document.baseURI).href;
+        await img.decode();
+        return img;
+    } catch (e) {
+        console.warn('[MAP] honeycomb pattern unavailable', e);
+        return null;
+    }
+}
+
 async function updateMapTheme(theme) {
     if (mapLifecycle !== 'READY') {   // D44: INITIALIZING -> remember; FAILED -> no map work.
         pendingTheme = theme;         // The dashboard's own theming is pure CSS and
@@ -1637,9 +1651,12 @@ async function initMap() {
     }
 
     const startupTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-    let style;
+    let style, honeycomb;
     try {
-        style = await loadStyle(startupTheme, header, pmtilesUrl);
+        [style, honeycomb] = await Promise.all([
+            loadStyle(startupTheme, header, pmtilesUrl),
+            loadHoneycomb()
+        ]);
     } catch (e) {
         showMapFailure('Map style missing or invalid', String(e && e.message || e));
         return;
@@ -1674,6 +1691,13 @@ async function initMap() {
     window.map = map;   // D37: the ONE successful assignment
     themeTheMapWasBuiltWith = startupTheme;
 
+    // Synchronous on purpose: MapLibre only waits for images added inside the
+    // handler. Fires again after every style reload that drops the image.
+    map.on('styleimagemissing', (e) => {
+        if (e.id === 'honeycomb' && honeycomb && !map.hasImage('honeycomb')) {
+            map.addImage('honeycomb', honeycomb, { pixelRatio: 2 });
+        }
+    });
     map.on('error', handleMapError);
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.FullscreenControl());

@@ -27,11 +27,56 @@ const OUT_DIR = join(ROOT, "static", "styles");
 
 const THEMES = { dark: "dark", light: "light" }; // style file -> namedFlavor()
 
+// T-Pot 24.04.2 tokens: ink #000000, deep #010E15, petrol #014463, mist #97B4D3.
+const INK = "#000000";
+const MIST = "#97B4D3";
+const FLAVOR_OVERRIDES = {
+  dark: {
+    background: INK,
+    water: INK,
+    earth: "#010E15",
+    boundaries: "#014463",
+    ocean_label: MIST,
+    city_label: MIST,
+    state_label: MIST,
+    country_label: MIST,
+    subplace_label: MIST,
+    city_label_halo: INK,
+    state_label_halo: INK,
+    subplace_label_halo: INK,
+  },
+  light: {},
+};
+
+// dark only: labels stay off the attack overview, and the water carries the
+// T-Pot honeycomb (the "honeycomb" image is registered by map.js at runtime).
+const LABEL_MINZOOM = 3;
+
+function darkPostProcess(layers) {
+  const out = layers.map((l) =>
+    l.type === "symbol" ? { ...l, minzoom: Math.max(l.minzoom ?? 0, LABEL_MINZOOM) } : l
+  );
+  const at = out.findIndex((l) => l.id === "water");
+  if (at < 0) {
+    console.error("ERROR: no upstream 'water' layer to put the honeycomb above.");
+    process.exit(1);
+  }
+  out.splice(at + 1, 0, {
+    id: "water_honeycomb",
+    type: "fill",
+    source: "protomaps",
+    "source-layer": "water",
+    filter: out[at].filter,
+    paint: { "fill-pattern": "honeycomb", "fill-opacity": 0.5 },
+  });
+  return out;
+}
+
 const allow = new Set(JSON.parse(readFileSync(join(HERE, "allowlist.json"), "utf8")).retain);
 const knownDropped = new Set(JSON.parse(readFileSync(join(HERE, "known_dropped.json"), "utf8")).dropped);
 
 function buildStyle(theme) {
-  const flavor = namedFlavor(THEMES[theme]);
+  const flavor = { ...namedFlavor(THEMES[theme]), ...FLAVOR_OVERRIDES[theme] };
   const upstream = layers("protomaps", flavor, { lang: "en" });
 
   const allIds = upstream.map((l) => l.id);
@@ -63,7 +108,7 @@ function buildStyle(theme) {
           '<a href="https://github.com/protomaps/basemaps">Protomaps</a> © <a href="https://osm.org/copyright">OpenStreetMap</a>',
       },
     },
-    layers: retained,
+    layers: theme === "dark" ? darkPostProcess(retained) : retained,
   };
 }
 

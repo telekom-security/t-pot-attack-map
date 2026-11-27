@@ -1073,5 +1073,5 @@ static/maplibre-gl-worker.mjs	sha384-RJ0GRrHq9wcRqfdIfCduLTuHbK43iYETqiQv+XR8OL1
 static/maplibre-gl.css	sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5hhckfuIiIUflLE	vendored	npm:maplibre-gl/dist/maplibre-gl.css	6.6.0
 static/maplibre-gl.mjs	sha384-Wf5cGlTLBG2VP5WNDIH9vAGdeiw2nYya5CpUWtPY2XXMoIhzjChL0DPEYddOuq2B	vendored	npm:maplibre-gl/dist/maplibre-gl.mjs	6.6.0
 static/pmtiles.mjs	sha384-rt1przjoT+WghNs8YSJN3lGpJAi7jd/R9ZKn3LOdEnBa+num0kppF4KjTVOCaTMp	generated	tools/vendor_frontend.sh --engine (npm:pmtiles/dist/esm/index.js, fflate import -> ./fflate.mjs)	4.5.0
-static/styles/dark.json	sha384-BNARVBXM7pyzRShAmmPpyimHwsottjc42LiJtY2q1JBDfRX9qUo3tliliEr6B93K	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
+static/styles/dark.json	sha384-iMIxqzdg4SLpu0WzdASAX75ppHEwGhsjRgB4YKA/Kj6fVOkH6rUiVGVCJemna0j1	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
 static/styles/light.json	sha384-zeQN/U76iU71BKpJ3MQCBe0hvWrCaJTL8Ebe1R/EOB5D8rDaWfTqTbGhMTQwf+wv	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2

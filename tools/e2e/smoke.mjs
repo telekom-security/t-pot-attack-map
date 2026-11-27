@@ -94,6 +94,13 @@ check('5. map.getMaxZoom() === header.maxZoom (§7.4)',
 check('5. window.map is the MapLibre instance (D37)',
   await page.evaluate(() => !!window.map && typeof window.map.getCanvas === 'function'));
 
+// 5c. dark basemap: the honeycomb pattern is registered on demand; labels from zoom 3
+await page.evaluate(() => new Promise((resolve) => window.map.once('idle', resolve)));
+check('5c. honeycomb pattern registered',
+  await page.waitForFunction(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('water_honeycomb'),
+    { timeout: 10000 }).then(() => true, () => false));
+check('5c. labels from zoom 3', await page.evaluate(() => window.map.getLayer('places_country').minzoom >= 3));
+
 // 6. demo event reaches the registries
 await page.waitForFunction(() => Object.keys(window.circleAttackData || {}).length > 0, { timeout: 30000 });
 check('6. circleAttackData populated by demo events', true);

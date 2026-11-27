@@ -14,7 +14,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#34373d"
+        "background-color": "#000000"
       }
     },
     {
@@ -28,7 +28,7 @@
       "source": "protomaps",
       "source-layer": "earth",
       "paint": {
-        "fill-color": "#1f1f1f"
+        "fill-color": "#010E15"
       }
     },
     {
@@ -42,7 +42,22 @@
       "source": "protomaps",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#31353f"
+        "fill-color": "#000000"
+      }
+    },
+    {
+      "id": "water_honeycomb",
+      "type": "fill",
+      "source": "protomaps",
+      "source-layer": "water",
+      "filter": [
+        "==",
+        "$type",
+        "Polygon"
+      ],
+      "paint": {
+        "fill-pattern": "honeycomb",
+        "fill-opacity": 0.5
       }
     },
     {
@@ -57,7 +72,7 @@
         "stream"
       ],
       "paint": {
-        "line-color": "#31353f",
+        "line-color": "#000000",
         "line-width": 0.5
       }
     },
@@ -73,7 +88,7 @@
         "river"
       ],
       "paint": {
-        "line-color": "#31353f",
+        "line-color": "#000000",
         "line-width": [
           "interpolate",
           [
@@ -103,7 +118,7 @@
         2
       ],
       "paint": {
-        "line-color": "#5b6374",
+        "line-color": "#014463",
         "line-width": 0.7,
         "line-dasharray": [
           "step",
@@ -139,7 +154,7 @@
         2
       ],
       "paint": {
-        "line-color": "#5b6374",
+        "line-color": "#014463",
         "line-width": 0.4,
         "line-dasharray": [
           "step",
@@ -1055,8 +1070,8 @@
         "text-letter-spacing": 0.2
       },
       "paint": {
-        "text-color": "#717784",
-        "text-halo-color": "#31353f",
+        "text-color": "#97B4D3",
+        "text-halo-color": "#000000",
         "text-halo-width": 1
       }
     },
@@ -1966,10 +1981,11 @@
         "text-transform": "uppercase"
       },
       "paint": {
-        "text-color": "#717784",
+        "text-color": "#97B4D3",
         "text-halo-width": 1,
-        "text-halo-color": "#31353f"
-      }
+        "text-halo-color": "#000000"
+      },
+      "minzoom": 3
     },
     {
       "id": "water_label_lakes",
@@ -2875,10 +2891,11 @@
         "text-max-width": 9
       },
       "paint": {
-        "text-color": "#717784",
-        "text-halo-color": "#31353f",
+        "text-color": "#97B4D3",
+        "text-halo-color": "#000000",
         "text-halo-width": 1
-      }
+      },
+      "minzoom": 3
     },
     {
       "id": "places_region",
@@ -3804,10 +3821,11 @@
         "text-transform": "uppercase"
       },
       "paint": {
-        "text-color": "#3d3d3d",
-        "text-halo-color": "#1f1f1f",
+        "text-color": "#97B4D3",
+        "text-halo-color": "#000000",
         "text-halo-width": 1
-      }
+      },
+      "minzoom": 3
     },
     {
       "id": "places_locality",
@@ -4957,10 +4975,11 @@
         "text-radial-offset": 0.3
       },
       "paint": {
-        "text-color": "#7a7a7a",
-        "text-halo-color": "#212121",
+        "text-color": "#97B4D3",
+        "text-halo-color": "#000000",
         "text-halo-width": 1
-      }
+      },
+      "minzoom": 3
     },
     {
       "id": "places_country",
@@ -5106,10 +5125,11 @@
         "text-transform": "uppercase"
       },
       "paint": {
-        "text-color": "#5c5c5c",
-        "text-halo-color": "#1f1f1f",
+        "text-color": "#97B4D3",
+        "text-halo-color": "#010E15",
         "text-halo-width": 1
-      }
+      },
+      "minzoom": 3
     }
   ]
 }
