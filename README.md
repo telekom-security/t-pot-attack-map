@@ -65,7 +65,8 @@ become HTML: popups take DOM nodes only.
 | `state()` | the current settings, for tests |
 
 Events: `ready` and `failed` (`{ title, detail }`) fire once; a listener added later still gets
-them once. At `ready` every query works, `focusCountry` included. `source-click` (`{ ip, key, lngLat }`), `country-click` (`{ iso, name }`) and
+them once. At `ready` every query works; `focusCountry` too, unless the country geometry
+could not be loaded within 5 s. `source-click` (`{ ip, key, lngLat }`), `country-click` (`{ iso, name }`) and
 `sensor-click` (`{ name, lngLat }`) fire on map clicks. A throwing listener is logged and does
 not stop the others.
 
