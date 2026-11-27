@@ -1,4 +1,5 @@
 import datetime
+import ipaddress
 import os
 import sys
 import unittest
@@ -6,7 +7,19 @@ import unittest
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import demo_events
-from demo_events import DemoEventGenerator, DEMO_PROTOCOLS, DEMO_CITIES
+from demo_events import (
+    DEMO_CITIES,
+    DEMO_CITY_WEIGHTS,
+    DEMO_HONEYPOT_WEIGHTS,
+    DEMO_HONEYPOTS,
+    DEMO_PROTOCOL_WEIGHTS,
+    DEMO_PROTOCOLS,
+    DEMO_SENSOR_WEIGHTS,
+    DEMO_SENSORS,
+    REPEATED_COORD_CITY,
+    REPEATED_COORD_IPS,
+    DemoEventGenerator,
+)
 
 BASE_TIME = datetime.datetime(2026, 1, 1, 12, 0, 0, tzinfo=datetime.timezone.utc)
 
@@ -102,6 +115,40 @@ class TestDemoEvents(unittest.TestCase):
         gen = DemoEventGenerator(seed=42, base_time=BASE_TIME)
         events = take(gen, 10)
         self.assertEqual([e["event_count"] for e in events], list(range(1, 11)))
+
+    def test_weights_match_their_tables(self):
+        for weights, table in ((DEMO_CITY_WEIGHTS, DEMO_CITIES), (DEMO_PROTOCOL_WEIGHTS, DEMO_PROTOCOLS),
+                               (DEMO_HONEYPOT_WEIGHTS, DEMO_HONEYPOTS), (DEMO_SENSOR_WEIGHTS, DEMO_SENSORS)):
+            self.assertIsInstance(weights, tuple)
+            self.assertEqual(len(weights), len(table))
+            self.assertTrue(all(w > 0 for w in weights))
+            self.assertTrue(all(a != b for a, b in zip(weights, weights[1:])))
+        top_cities = sorted(zip(DEMO_CITY_WEIGHTS, DEMO_CITIES), reverse=True)[:3]
+        self.assertEqual({c[2] for _, c in top_cities}, {"CN", "US", "RU"})
+        self.assertEqual(max(zip(DEMO_HONEYPOT_WEIGHTS, DEMO_HONEYPOTS))[1], "Cowrie")
+
+    def test_sources_come_from_the_city_pool(self):
+        gen = DemoEventGenerator(seed=42, base_time=BASE_TIME)
+        by_coord = {(c[4], c[5]): c[0] for c in DEMO_CITIES}
+        for e in take(gen, 400):
+            self.assertIn(e["src_ip"], gen.source_pool[by_coord[(e["src_lat"], e["src_long"])]])
+        self.assertEqual(gen.source_pool[REPEATED_COORD_CITY], REPEATED_COORD_IPS)
+        others = [ips for city, ips in gen.source_pool.items() if city != REPEATED_COORD_CITY]
+        self.assertTrue(all(len(ips) == 40 for ips in others))
+        flat = [ip for ips in others for ip in ips]
+        self.assertEqual(len(flat), len(set(flat)))
+        self.assertTrue(all(ipaddress.ip_address(ip).is_global for ip in flat))
+        self.assertEqual(DemoEventGenerator(seed=42).source_pool, gen.source_pool)
+
+    def test_reputation_is_fixed_per_address(self):
+        gen = DemoEventGenerator(seed=42, base_time=BASE_TIME)
+        reps = {}
+        for e in take(gen, 400):
+            reps.setdefault(e["src_ip"], set()).add(e["ip_rep"])
+        self.assertTrue(all(len(r) == 1 for r in reps.values()))
+        self.assertTrue(all(gen.rep_of(ip) in r for ip, r in reps.items()))
+        self.assertGreater(len({r for rs in reps.values() for r in rs}), 1)
+        self.assertEqual(DemoEventGenerator(seed=42).rep_of("192.0.2.1"), gen.rep_of("192.0.2.1"))
 
     def test_unknown_scenario_rejected(self):
         with self.assertRaises(ValueError):

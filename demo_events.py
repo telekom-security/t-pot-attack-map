@@ -16,9 +16,11 @@ Entry points:
 
 import argparse
 import datetime
+import ipaddress
 import json
 import random
 import time
+import zlib
 
 from tpot_catalog import family_of
 
@@ -53,6 +55,7 @@ DEMO_PROTOCOLS = [
     ("MQTT",     "#00FF40", 1883),
     ("OTHER",    "#78909C", 48721),   # unmapped port -> OTHER (DataServer.port_to_type)
 ]
+DEMO_PROTOCOL_WEIGHTS = (40.0, 14.0, 12.0, 7.0, 9.0, 2.0, 3.0, 1.5, 4.0, 2.5, 1.8, 1.2, 3.5, 0.8, 6.0)
 
 # ~26 source cities on all continents (HANDOFF §11 WP1): antimeridian pairs
 # (Tokyo -> San Jose, Auckland -> Seattle), high latitudes (Reykjavík, Ushuaia),
@@ -87,6 +90,11 @@ DEMO_CITIES = [
     ("Accra",        "Ghana",          "GH", "AF",   5.6037,   -0.1870),
     ("Quito",        "Ecuador",        "EC", "SA",  -0.1807,  -78.4678),
 ]
+# CN, US and RU carry most of the weight.
+DEMO_CITY_WEIGHTS = (
+    4.0, 1.0, 22.0, 12.0, 5.0, 2.0, 0.5, 0.4, 4.5, 3.5, 0.6, 0.5, 0.3,
+    0.2, 0.25, 0.35, 0.8, 0.3, 6.0, 2.5, 1.5, 16.0, 2.0, 4.2, 0.7, 0.9,
+)
 
 # Three synthetic sensors (destination honeypot hosts).
 # (tpot_hostname, dst_ip, country, iso_code, lat, lng)
@@ -95,19 +103,21 @@ DEMO_SENSORS = [
     ("demo-sensor-sjc", "10.10.0.2", "United States", "US", 37.3382, -121.8863),   # San Jose
     ("demo-sensor-sea", "10.10.0.3", "United States", "US", 47.6062, -122.3321),   # Seattle
 ]
+DEMO_SENSOR_WEIGHTS = (5.0, 3.0, 2.0)
 
 # Real honeypot names (subset of tpot_catalog.HONEYPOT_TYPES).
 DEMO_HONEYPOTS = [
     "Cowrie", "Dionaea", "Honeytrap", "Sentrypeer", "Galah",
     "Heralding", "ConPot", "Mailoney", "ElasticPot", "RDPHoneypot",
 ]
+DEMO_HONEYPOT_WEIGHTS = (45.0, 14.0, 18.0, 4.0, 3.0, 5.0, 1.0, 2.5, 1.5, 3.2)
 
 DEMO_IP_REPS = [
     "Known Attacker", "Mass Scanner", "Bot, Crawler", "Reputation Unknown",
 ]
 
 # One exact repeated coordinate with several src_ips (aggregation test case):
-# Beijing always uses one of these five addresses.
+# Beijing's source pool is exactly these five addresses.
 REPEATED_COORD_CITY = "Beijing"
 REPEATED_COORD_IPS = [
     "203.0.113.10", "203.0.113.24", "203.0.113.57", "203.0.113.101", "203.0.113.222",
@@ -118,6 +128,31 @@ ANTIMERIDIAN_PAIRS = [
     ("Tokyo",    "demo-sensor-sjc"),   # Tokyo    -> San Jose
     ("Auckland", "demo-sensor-sea"),   # Auckland -> Seattle
 ]
+
+SOURCE_POOL_SIZE = 40
+
+
+def _source_pool(seed):
+    """City -> SOURCE_POOL_SIZE distinct public IPv4 addresses, seeded."""
+    rng = random.Random(f"demo-source-pool:{seed}")
+    seen, pool = set(), {}
+    for city in DEMO_CITIES:
+        if city[0] == REPEATED_COORD_CITY:
+            pool[city[0]] = list(REPEATED_COORD_IPS)
+            continue
+        ips = []
+        while len(ips) < SOURCE_POOL_SIZE:
+            ip = f"{rng.randint(1, 223)}.{rng.randint(0, 255)}.{rng.randint(0, 255)}.{rng.randint(1, 254)}"
+            if ip not in seen and ipaddress.ip_address(ip).is_global:
+                seen.add(ip)
+                ips.append(ip)
+        pool[city[0]] = ips
+    return pool
+
+
+def source_weights(size):
+    """Rank weights 1 / (rank + 1): the first addresses of a pool attack most."""
+    return [1.0 / (rank + 1) for rank in range(size)]
 
 
 class DemoEventGenerator:
@@ -139,6 +174,8 @@ class DemoEventGenerator:
         self.emitted_monotonic = []     # emit timestamps for Stats derivation
         self._cities_by_name = {c[0]: c for c in DEMO_CITIES}
         self._sensors_by_name = {s[0]: s for s in DEMO_SENSORS}
+        self.source_pool = _source_pool(seed)
+        self._source_weights = {city: source_weights(len(ips)) for city, ips in self.source_pool.items()}
 
     # -- internals --------------------------------------------------------
 
@@ -150,12 +187,7 @@ class DemoEventGenerator:
         return dt.strftime("%Y-%m-%d %H:%M:%S")
 
     def _src_ip(self, city_name):
-        if city_name == REPEATED_COORD_CITY:
-            return self.rng.choice(REPEATED_COORD_IPS)
-        return (
-            f"{self.rng.randint(1, 223)}.{self.rng.randint(0, 255)}."
-            f"{self.rng.randint(0, 255)}.{self.rng.randint(1, 254)}"
-        )
+        return self.rng.choices(self.source_pool[city_name], self._source_weights[city_name])[0]
 
     def _pick_city(self):
         if self.scenario == "single-location":
@@ -164,11 +196,11 @@ class DemoEventGenerator:
             city_name, _ = ANTIMERIDIAN_PAIRS[(self.event_count - 1) % len(ANTIMERIDIAN_PAIRS)]
             return self._cities_by_name[city_name]
         # basic / flood: first pass covers every city once (deterministic order),
-        # afterwards random choice.
+        # afterwards a weighted choice.
         idx = self.event_count - 1
         if idx < len(DEMO_CITIES):
             return DEMO_CITIES[idx]
-        return self.rng.choice(DEMO_CITIES)
+        return self.rng.choices(DEMO_CITIES, DEMO_CITY_WEIGHTS)[0]
 
     def _pick_sensor(self, city_name):
         if self.scenario == "antimeridian":
@@ -180,16 +212,20 @@ class DemoEventGenerator:
             return self._sensors_by_name["demo-sensor-sjc"]
         if city_name == "Auckland":
             return self._sensors_by_name["demo-sensor-sea"]
-        return self.rng.choice(DEMO_SENSORS)
+        return self.rng.choices(DEMO_SENSORS, DEMO_SENSOR_WEIGHTS)[0]
 
     def _pick_protocol(self):
         # First len(DEMO_PROTOCOLS) events cover every curated protocol once.
         idx = self.event_count - 1
         if idx < len(DEMO_PROTOCOLS):
             return DEMO_PROTOCOLS[idx]
-        return self.rng.choice(DEMO_PROTOCOLS)
+        return self.rng.choices(DEMO_PROTOCOLS, DEMO_PROTOCOL_WEIGHTS)[0]
 
     # -- public API -------------------------------------------------------
+
+    def rep_of(self, ip):
+        """A fixed reputation per address (stable across processes, unlike hash())."""
+        return DEMO_IP_REPS[zlib.crc32(f"{self.seed}:{ip}".encode()) % len(DEMO_IP_REPS)]
 
     def next_event(self):
         """One Traffic message — exactly the DataServer.push field set
@@ -197,17 +233,18 @@ class DemoEventGenerator:
         city, country, iso, continent, lat, lng = self._pick_city()
         hostname, dst_ip, _dst_country, dst_iso, dst_lat, dst_lng = self._pick_sensor(city)
         protocol, color, dst_port = self._pick_protocol()
+        src_ip = self._src_ip(city)
         event = {
             "protocol": protocol,
             "family": family_of(protocol),
             "color": color,
             "iso_code": iso,
-            "honeypot": self.rng.choice(DEMO_HONEYPOTS),
+            "honeypot": self.rng.choices(DEMO_HONEYPOTS, DEMO_HONEYPOT_WEIGHTS)[0],
             "src_port": self.rng.randint(1024, 65535),
             "event_time": self._event_time(),
             "src_lat": lat,
-            "src_ip": self._src_ip(city),
-            "ip_rep": self.rng.choice(DEMO_IP_REPS),
+            "src_ip": src_ip,
+            "ip_rep": self.rep_of(src_ip),
             "type": "Traffic",
             "dst_long": dst_lng,
             "continent_code": continent,
