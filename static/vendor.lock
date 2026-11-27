@@ -1082,7 +1082,13 @@ static/maplibre-gl.mjs	sha384-Wf5cGlTLBG2VP5WNDIH9vAGdeiw2nYya5CpUWtPY2XXMoIhzjC
 static/pmtiles.mjs	sha384-rt1przjoT+WghNs8YSJN3lGpJAi7jd/R9ZKn3LOdEnBa+num0kppF4KjTVOCaTMp	generated	tools/vendor_frontend.sh --engine (npm:pmtiles/dist/esm/index.js, fflate import -> ./fflate.mjs)	4.5.0
 static/styles/dark.json	sha384-iMIxqzdg4SLpu0WzdASAX75ppHEwGhsjRgB4YKA/Kj6fVOkH6rUiVGVCJemna0j1	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
 static/styles/light.json	sha384-zeQN/U76iU71BKpJ3MQCBe0hvWrCaJTL8Ebe1R/EOB5D8rDaWfTqTbGhMTQwf+wv	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
+static/ui/charts.mjs	sha384-YxnLtTRGGmlb5YseslhgzLABKFo8DtIE0MNsHeg4zqeTQbyaQztrXV6RfTnOrB2N	local	repository source	-
 static/ui/format.mjs	sha384-5Zgy/W74XRp9f0/zdpnREYjegrBdsq7MT80VeQmNPZiKRSLQKOtLxzNgUicijzXr	local	repository source	-
 static/ui/keys.mjs	sha384-qx4pWR6IvsF9bjg+0Y653GU8V5p+Ma6Bt7kmF9xgWOKXxtUjGS9ZBq0Cvmcv57Cj	local	repository source	-
+static/ui/kibana.mjs	sha384-ZVfDOA4pZ5Mo6/qHi9OUtf2G52Yq55TB3M6VDMojqmBsYEQocWZASXEvf3PchdHQ	local	repository source	-
+static/ui/pulse-view.mjs	sha384-j8T8zMxYomtnKSOuWfFcLHxfyfVc7zLqvJ1Oh5fVU7CLiJK7ZR7ZuI2gjsssjY6u	local	repository source	-
+static/ui/rate.mjs	sha384-YrZF2kJjGuZM3olDUuU4jMJPkiITWkqcfMiioOpH59+4eGLQHZuEtsStEtaWLGOR	local	repository source	-
+static/ui/search.mjs	sha384-Vxjm6S9DWjsUx29S00NsQEwZocRei9rfXE0JVgYqIPDbNrVtv8T22mAsBtwoK2RE	local	repository source	-
+static/ui/session.mjs	sha384-C2JAaP8xpKyvL4RM48rigFSbuF1Qe/epCSSrcvCtgEp36yqePg5Wil14LEE72lSo	local	repository source	-
 static/ui/settings.mjs	sha384-RQWuQ9rcSQZxj4E55CXjYER6dre3/Sg23MKiVNnXWVL/sGbaGsRqAcu3c/iJCY+6	local	repository source	-
 static/ui/state.mjs	sha384-mEHm2r00EardptaLB1JgHx/jeosf7Z3oZ4tCkT/FhyTzdaYIYDLCGKVE1VebwWJG	local	repository source	-
