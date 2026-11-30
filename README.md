@@ -15,9 +15,9 @@ works with the CSP that forbids inline scripts and styles.
 Colours, type, components, widget rules and map styling are described in
 [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md).
 
-- **Header:** "T-Pot | Attack Map", the range menu (last 24 hours, last hour, last minute),
-  the layers menu (Mixed, Countries, Heatmap, Lines only), buttons for sound, the analysis
-  drawer, wall mode and settings, date and clock.
+- **Header:** the Telekom logo and "T-Pot | Attack Map", the range menu (last 24 hours, last
+  hour, last minute), the layers menu (Mixed, Countries, Heatmap, Lines only), buttons for
+  sound, the analysis drawer, wall mode and settings, date and clock.
 - **Band:** the attacks in the range with a live pill, the change against the previous
   period, the latest attack, sources, honeypots hit, and a curve of the range against the
   period before. It folds away (`b`) and remembers that.

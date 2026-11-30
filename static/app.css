@@ -162,16 +162,18 @@ button { font: inherit; color: inherit; }
   position: relative;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto 14rem;
+  grid-template-columns: auto minmax(0, 1fr) auto auto 14rem;
   align-items: center;
   gap: 12px 20px;
   min-height: var(--header-h);
   padding: 20px var(--gutter);
 }
 
+/* centred between the logo and the range menu (the wall: the range text) */
 .brand {
   display: flex;
   align-items: baseline;
+  justify-content: center;
   margin: 0;
   font-family: var(--display);
   font-weight: 400;
@@ -184,6 +186,9 @@ button { font: inherit; color: inherit; }
 
 .brand a { color: var(--magenta); text-decoration: none; }
 .brand a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* the Telekom T in the corner, as high as the brand line */
+.top > .logo { display: block; width: auto; height: 32px; }
 
 .brand .app-name {
   min-width: 0;
@@ -258,6 +263,16 @@ button { font: inherit; color: inherit; }
 .menu.open .chevron { transform: rotate(180deg); }
 .range-button { width: 176px; }
 .layers-button { width: 156px; }
+/* the name next to the logo needs the room, the filter pill's with it up to 1535 px */
+@media (max-width: 1535px) {
+  .range-button { width: 160px; }
+  .layers-button { width: 140px; }
+}
+/* the date gives way to the filter pill */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  body:not(.wall) .top.has-filter { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+  body:not(.wall) .top.has-filter .clock-date { display: none; }
+}
 
 .icon-button {
   justify-content: center;
@@ -1290,8 +1305,9 @@ button { font: inherit; color: inherit; }
 /* wall.mjs moves these by --shift-x/--shift-y every 4 minutes */
 .wall .top > *, .wall .band-in, .wall .panel, .wall .stage > .family-legend { translate: var(--shift-x, 0) var(--shift-y, 0); }
 
-.wall .top { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 40px; min-height: 88px; }
+.wall .top { grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 40px; min-height: 88px; }
 .wall .menus, .wall .tools, .wall .brand .version { display: none; }
+.wall .top > .logo { height: 40px; }
 .wall .brand { font-size: 34px; line-height: 40px; }
 .wall .brand .app-name { font-size: 28px; }
 .wall .range-text { display: block; font-size: 18px; font-weight: 600; line-height: 32px; color: var(--mist); white-space: nowrap; }
@@ -1461,13 +1477,13 @@ button { font: inherit; color: inherit; }
 /* ---------- tablet: 768-1279 px (spec 6.8): a narrower Top panel, folded until chosen; three feed rows ---------- */
 
 .more-menu { display: none; }
+.wall .more-menu { display: none; }
 
 @media (min-width: 768px) and (max-width: 1279px) {
-  .top { grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 14px; }
-  .clock .clock-date { display: none; }
   /* six header tools leave the name less room */
-  .range-button { width: 160px; }
-  .layers-button { width: 140px; }
+  .top { grid-template-columns: auto minmax(0, 1fr) auto auto auto; column-gap: 10px; }
+  .tools { gap: 6px; }
+  .clock .clock-date { display: none; }
 
   .band-in { column-gap: 24px; }
   .facts { grid-template-columns: repeat(2, 140px); gap: 12px; }
@@ -1487,6 +1503,12 @@ button { font: inherit; color: inherit; }
   .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+/* large tablets: with the filter pill the header tools give way to the More menu too */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  body:not(.wall) .top.has-filter .tools { display: none; }
+  body:not(.wall) .top.has-filter .more-menu { display: block; }
+}
+
 /* a wall's larger number and facts need that layout on every tablet */
 @media (min-width: 768px) and (max-width: 1279px) {
   .wall .band-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "head chart" "big chart" "facts facts"; row-gap: 10px; }
@@ -1499,13 +1521,15 @@ button { font: inherit; color: inherit; }
   :root { --hit: 44px; --inset: 10px; }
 
   .top {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "brand clock" "menus more";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "logo brand clock" "menus menus more";
     gap: 10px;
     min-height: 0;
     padding: 12px var(--gutter) 10px;
   }
-  .brand { grid-area: brand; font-size: 22px; line-height: 28px; }
+  .top > .logo { grid-area: logo; height: 28px; }
+  /* the range menu is on the second row: the name stays next to the logo */
+  .brand { grid-area: brand; justify-content: flex-start; font-size: 22px; line-height: 28px; }
   .brand .app-name { margin-left: 10px; padding-left: 10px; font-size: 17px; }
   .brand .version, .tools, .clock .clock-date { display: none; }
   .clock { grid-area: clock; line-height: 28px; }
@@ -1521,7 +1545,6 @@ button { font: inherit; color: inherit; }
   .top .filter-panel { left: var(--gutter); right: var(--gutter); width: auto; min-width: 0; max-width: none; }
   .menu-button .menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .more-menu { grid-area: more; display: block; }
-  .wall .more-menu { display: none; }
   /* the menus open under the header, across its width */
   .top .menu { position: static; }
   .top .menu-panel { left: var(--gutter); right: var(--gutter); min-width: 0; }

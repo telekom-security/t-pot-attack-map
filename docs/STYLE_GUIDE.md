@@ -130,11 +130,22 @@ Rules:
 
 ### Header
 
-The landing page's `.top`: brand ("T-Pot | Attack Map" in Russo One 28 px), then the menus and
-round buttons, right-aligned, in this order: range menu, layers menu, **Filter** pill (only
-while filters are active), Arrange widgets, Customize layout, sound, analysis drawer, wall
-mode, settings. Below 1024 px the layout tools move into the "more" menu; below 768 px the
-header has two rows.
+The landing page's `.top`: the magenta Telekom T in the corner (as high as the brand line,
+not a link), then the brand "T-Pot | Attack Map" in Russo One 28 px, centred between the
+logo and the range menu (in wall mode: the range text); only "T-Pot" links back to the
+landing page. Then the menus and round buttons, right-aligned, in this order: range menu,
+layers menu, **Filter** pill (only while filters are active), Arrange widgets, Customize
+layout, sound, analysis drawer, wall mode, settings. Below 1024 px the layout tools move into
+the "more" menu; below 768 px the header has two rows and the brand sits next to the logo.
+
+The name is never cut. When room gets tight, the header gives way in this order:
+
+- the version goes when the filter pill appears and below 1366 px;
+- the range and layers menus are narrower (160 and 140 px) below 1536 px;
+- the pill hides its "Filter" label below 1440 px;
+- with the pill between 1280 and 1439 px, the clock shows only the time;
+- between 1024 and 1279 px, the round buttons sit closer together; with the pill, they move
+  into the "more" menu.
 
 ### Buttons and menus
 

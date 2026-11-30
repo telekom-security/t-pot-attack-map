@@ -1708,6 +1708,39 @@ await page.close();
       smaller, cBack: cBack.hits, errors: errors25.slice(0, 3) }));
 }
 
+// U26. the Telekom T stands alone in the corner; the name, centred between it and the range menu, is never cut
+{
+  const p26 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors26 = [];
+  p26.on('pageerror', (e) => errors26.push(e.message));
+  const look = () => p26.evaluate(() => {
+    const box = (n) => n.getBoundingClientRect();
+    const parts = [...document.querySelectorAll('.brand > *')].filter((n) => n.getClientRects().length).map(box);
+    const name = document.querySelector('.brand .app-name');
+    const gapL = Math.min(...parts.map((b) => b.left)) - box(document.querySelector('.top > .logo')).right;
+    const gapR = box(document.getElementById('range-menu')).left - Math.max(...parts.map((b) => b.right));
+    return { cut: name.scrollWidth > name.clientWidth, off: Math.round(gapL - gapR) };
+  });
+  const seen = {};
+  for (const q of ['', '?only=shell']) {
+    await p26.goto(BASE + '/' + q, { waitUntil: 'load' });
+    if (q) await safe(p26.waitForFunction(() => document.getElementById('top').classList.contains('has-filter'), null, { timeout: 10000 }));
+    for (const w of [1024, 1280, 1366, 1440, 1920]) {
+      await p26.setViewportSize({ width: w, height: 900 });
+      await p26.waitForTimeout(150);
+      seen[(q ? 'filter ' : '') + w] = await safe(look());
+    }
+  }
+  const alone = await safe(p26.evaluate(() => {
+    const link = document.querySelector('.brand a');
+    return link.textContent === 'T-Pot' && !link.querySelector('img') && !!document.querySelector('.top > img.logo[alt="Telekom"]');
+  }));
+  await p26.close();
+  check('U26. the logo stands alone in the corner, the name is centred next to it and never cut',
+    alone && Object.values(seen).every((s) => s && !s.cut && Math.abs(s.off) <= 2) && errors26.length === 0,
+    JSON.stringify({ alone, seen, errors: errors26.slice(0, 3) }));
+}
+
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
   const noGl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2'] });
