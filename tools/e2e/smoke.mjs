@@ -1817,6 +1817,132 @@ await page.close();
     JSON.stringify({ names, drawn, wide, narrow, port, topEnd, errors: errors27.slice(0, 3) }));
 }
 
+// U28. behind T-Pot's nginx (tpotce dev-24.04.2 docker/nginx/dist/conf/tpotweb.conf, rebuilt here:
+// the landing page at /, the map at /map/ with the prefix cut off, its socket at /websocket, Kibana at
+// /kibana/; Host passed on): everything loads, the live data comes through, "T-Pot" leads to the landing
+// page and every way into Kibana lands on Discover with the range and the filter
+{
+  const { createServer, request } = await import('node:http');
+  const kibanaHits = [];
+  const piped = new Set();
+  const upstream = (req, path) => request({ host: '127.0.0.1', port: PORT, method: req.method, path, headers: req.headers });
+  const stub = (res, id) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><title>${id}</title><h1 id="${id}">${id}</h1>`);
+  };
+  const proxy = createServer((req, res) => {
+    if (req.url === '/') return stub(res, 'landing');
+    if (req.url.startsWith('/kibana/')) {
+      kibanaHits.push(req.url);
+      return stub(res, 'kibana');
+    }
+    if (!req.url.startsWith('/map/')) {
+      res.writeHead(404);
+      return res.end();
+    }
+    const up = upstream(req, req.url.slice('/map'.length));
+    up.on('response', (r) => {
+      res.writeHead(r.statusCode, r.headers);
+      r.pipe(res);
+    });
+    up.on('error', () => res.destroy());
+    req.pipe(up);
+  });
+  proxy.on('upgrade', (req, socket, head) => {
+    if (req.url !== '/websocket') return socket.destroy();
+    const up = upstream(req, '/websocket');
+    up.on('upgrade', (r, upSocket, upHead) => {
+      const lines = [];
+      for (let i = 0; i < r.rawHeaders.length; i += 2) lines.push(`${r.rawHeaders[i]}: ${r.rawHeaders[i + 1]}`);
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${lines.join('\r\n')}\r\n\r\n`);
+      if (upHead.length) socket.write(upHead);
+      if (head.length) upSocket.write(head);
+      for (const s of [socket, upSocket]) piped.add(s);
+      upSocket.pipe(socket).on('error', () => upSocket.destroy());
+      socket.pipe(upSocket).on('error', () => socket.destroy());
+    });
+    up.on('response', (r) => socket.end(`HTTP/1.1 ${r.statusCode} ${r.statusMessage}\r\n\r\n`));
+    up.on('error', () => socket.destroy());
+    up.end();
+  });
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const T = `http://127.0.0.1:${proxy.address().port}`;
+
+  const ctx28 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p28 = await ctx28.newPage();
+  const failed28 = [], away28 = [], errors28 = [], sockets28 = [];
+  p28.on('response', (r) => { if (r.status() >= 400) failed28.push(`${r.status()} ${r.url().slice(T.length)}`); });
+  p28.on('request', (r) => { if (!r.url().startsWith(T)) away28.push(r.url()); });
+  p28.on('pageerror', (e) => errors28.push(e.message));
+  p28.on('websocket', (w) => sockets28.push(new URL(w.url()).pathname));
+  await p28.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(`${e.violatedDirective}: ${e.blockedURI}`));
+  });
+  const loaded = await safe(p28.goto(T + '/map/?range=1h', { waitUntil: 'load' })
+    .then(() => p28.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 }))
+    .then(() => p28.waitForFunction(() => !!window.__ui?.pulse('1h') && !!document.querySelector('#top-rows .rank-row'),
+      null, { timeout: 30000 }))
+    .then(() => true));
+  // a link or window.open into Kibana: the new tab's path, its decoded hash, and whether the stub answered
+  const intoKibana = (open) => Promise.all([ctx28.waitForEvent('page', { timeout: 5000 }), open()])
+    .then(async ([tab]) => {
+      await tab.waitForLoadState('load');
+      const url = new URL(tab.url());
+      const seen = { path: url.pathname, hash: decodeURIComponent(url.hash), stub: await tab.evaluate(() => !!document.getElementById('kibana')) };
+      await tab.close();
+      return seen;
+    }, (e) => ({ error: e.message.split('\n')[0] }));
+  const lands = (seen, filter) => seen.path === '/kibana/app/discover' && seen.stub &&
+    seen.hash.includes('time:(from:now-1h,to:now)') && seen.hash.includes("dataViewId:'logstash-*'") && seen.hash.includes(filter);
+  const kibana = {};
+  let keys = {}, csp28 = null, landing = null;
+  if (loaded) {
+    // the country card
+    keys.iso = await p28.evaluate(() => document.querySelector('#top-rows .rank-row').dataset.key);
+    await p28.click('#top-rows .rank-row');
+    kibana.country = await intoKibana(() => p28.click('#card:not([hidden]) a[data-action="kibana"]'));
+    await p28.keyboard.press('Escape');
+    // the source: its card, or the popup at its dot once it has shown on the map; the same actions
+    await p28.click('#top-tabs [data-tab="sources"]');
+    await p28.waitForFunction(() => /^[0-9a-f.:]+$/i.test(document.querySelector('#top-rows .rank-row')?.dataset.key ?? ''), null, { timeout: 5000 })
+      .catch(() => {});
+    keys.ip = await p28.evaluate(() => document.querySelector('#top-rows .rank-row')?.dataset.key ?? null);
+    await p28.click('#top-rows .rank-row');
+    kibana.source = await intoKibana(() => p28.click('#card:not([hidden]) a[data-action="kibana"], .am-popup a[data-action="kibana"]'));
+    await p28.keyboard.press('Escape');
+    // a honeypot in the analysis drawer
+    await p28.click('#btn-drawer');
+    const hp = p28.locator('[data-analysis-widget="honeypots"] a[data-key^="hp-k:"]').first();
+    keys.honeypot = await safe(hp.getAttribute('data-key', { timeout: 10000 }).then((k) => k.slice('hp-k:'.length)));
+    kibana.honeypot = await intoKibana(() => hp.click());
+    // an address the map has not seen, from the search (window.open)
+    keys.unseen = '198.18.77.77';
+    await p28.click('#search');
+    await p28.keyboard.type(keys.unseen);
+    await p28.waitForFunction(() => !!document.querySelector('#search-results [role="option"]'), null, { timeout: 3000 }).catch(() => {});
+    kibana.search = await intoKibana(() => p28.keyboard.press('Enter'));
+    csp28 = await p28.evaluate(() => window.__cspViolations);
+    // back to the landing page
+    await p28.keyboard.press('Escape');
+    await p28.click('.brand a');
+    landing = await safe(p28.waitForURL(T + '/', { timeout: 5000 })
+      .then(() => p28.evaluate(() => !!document.getElementById('landing'))));
+  }
+  await ctx28.close();
+  proxy.closeAllConnections();
+  for (const s of piped) s.destroy();
+  proxy.close();
+  const allKibana = loaded && lands(kibana.country, `geoip.country_code2:"${keys.iso}"`) &&
+    lands(kibana.source, `src_ip:"${keys.ip}"`) && !!keys.honeypot && lands(kibana.honeypot, `type:"${keys.honeypot}"`) &&
+    lands(kibana.search, `src_ip:"${keys.unseen}"`) && kibanaHits.length === 4 && kibanaHits.every((u) => u === '/kibana/app/discover');
+  check('U28. behind T-Pot\'s nginx at /map/: everything loads, live data on /websocket, "T-Pot" leads to /, every Kibana way lands on Discover',
+    !!loaded && failed28.length === 0 && away28.length === 0 && errors28.length === 0 && csp28?.length === 0 &&
+      sockets28.length > 0 && sockets28.every((p) => p === '/websocket') && allKibana && landing === true,
+    JSON.stringify({ loaded, failed: failed28.slice(0, 5), away: away28.slice(0, 3), errors: errors28.slice(0, 3), csp: csp28,
+      sockets: sockets28, keys, kibana, kibanaHits, landing }));
+}
+
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
   const noGl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2'] });
