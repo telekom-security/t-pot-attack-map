@@ -23,11 +23,11 @@ Real-time cyber attack visualization tool for the [T-Pot honeypot system](https:
    - Serves static files from `static/` directory
    - **Fully async** (`redis.asyncio`, aiohttp, asyncio)
 4. **Frontend** ([static/index.html](../static/index.html), [app.css](../static/app.css), [app.mjs](../static/app.mjs), [static/ui/](../static/ui/), [map.js](../static/map.js)):
-   - [app.mjs](../static/app.mjs) wires the UI: header, band, Top panel, live feed, family chips, country/source cards, attacker popup, analysis drawer, wall mode, phone bottom sheet, settings popover; one module per part in `static/ui/`
-   - WebSocket client ([ui/socket.mjs](../static/ui/socket.mjs)) connects to `/websocket`; the band, Top lists, cards and drawer show only Pulse numbers ([ui/pulse-view.mjs](../static/ui/pulse-view.mjs)), `Traffic` feeds the map, the feed and the rate
-   - UI state in [ui/state.mjs](../static/ui/state.mjs) (`createStore`, URL keys); stored settings in [ui/settings.mjs](../static/ui/settings.mjs) (LocalStorage `attack-map-settings`, one-time migration of the old dashboard keys)
+   - [app.mjs](../static/app.mjs) wires the UI: header, band, Top panel, live feed, service-type legend, country/source cards, attacker and sensor popups, analysis drawer, widget layout, wall mode, phone bottom sheet, settings popover; one module per part in `static/ui/`
+   - WebSocket client ([ui/socket.mjs](../static/ui/socket.mjs)) connects to `/websocket`; the band, Top lists, cards, drawer and analysis widgets show only Pulse numbers ([ui/pulse-view.mjs](../static/ui/pulse-view.mjs)), `Traffic` feeds the map, the feed and the rate
+   - UI state in [ui/state.mjs](../static/ui/state.mjs) (`createStore`, URL keys); stored settings in [ui/settings.mjs](../static/ui/settings.mjs) (LocalStorage `attack-map-settings`, one-time migration of the old dashboard keys); widget layout separately in `attack-map-widget-layout` (see "Widget Layout")
    - MapLibre GL JS map on a local PMTiles basemap (`static/styles/dark.json` with honeycomb water, the only style)
-   - Canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) for the animated arcs; MapLibre layers for dots, country shading and heatmap; DOM markers for the sensor hives
+   - Canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) for the animated arcs; MapLibre layers for dots, country shading and the source-focus heatmap; DOM markers for the sensor hives
    - `window.AttackMapCore` (in map.js) is the map's API for the UI; see the README "Map stack" section
    - Feed backlog cache in [ui/cache.mjs](../static/ui/cache.mjs): IndexedDB `TPotAttackCache` with LocalStorage and memory fallback (24h retention, 10,000 events)
 
@@ -44,15 +44,17 @@ Defaults are the production values inside T-Pot Docker; local development overri
 [tpot_catalog.py](../tpot_catalog.py) (stdlib only) is the single source for the data server, the Pulse and the demo:
 - `HONEYPOT_TYPES`: the honeypot type list of the T-Pot landing page
 - `PORT_MAP` and `port_to_type()`: port → protocol
-- `FAMILIES`, `FAMILY_BY_PROTOCOL` and `family_of()`: protocol → family (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `other`)
+- `FAMILIES`, `_FAMILY_PROTOCOLS` (protocols grouped by family), the derived `FAMILY_BY_PROTOCOL` and `family_of()`: protocol → one of twelve families (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `mail`, `network`, `vpn`, `voice`, `cloud`, `other`); each protocol belongs to exactly one family
 
 The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../DataServer.py) (the `color` field of Traffic, kept for older clients). The UI and the map never use it: colours come only from the families in [static/families.mjs](../static/families.mjs).
 
 **Adding a protocol**:
 1. Add the port to `PORT_MAP` in tpot_catalog.py
-2. Add the protocol to its family in tpot_catalog.py (`FAMILY_BY_PROTOCOL`)
+2. Add the protocol to its family in `_FAMILY_PROTOCOLS` in tpot_catalog.py
 3. Regenerate the parity fixture: `.venv/bin/python -c 'import json, tpot_catalog; print(json.dumps(tpot_catalog.FAMILY_BY_PROTOCOL, indent=2, sort_keys=True))' > tests/fixtures/family_by_protocol.json`
 4. Add the same entry to `FAMILY_BY_PROTOCOL` in static/families.mjs (`tests/test_catalog.py` and `tests/js/families.test.mjs` compare both with the fixture), plus a colour in `service_rgb` in DataServer.py for older clients
+
+**Adding a family** is a design change: a hue with at least 4.5:1 contrast on the land colour `#010E15`, distinct for common colour-vision deficiencies, added to `FAMILIES` on both sides; see [docs/STYLE_GUIDE.md](../docs/STYLE_GUIDE.md) section 5.
 
 ### Async/Sync Boundary
 - **AttackMapServer.py**: 100% async (use `await`, `asyncio.create_task`)
@@ -61,10 +63,12 @@ The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../Da
 - `tpot_catalog.py`, `pulse.py`, `demo_pulse.py` and `demo_events.py` are stdlib-only at import time; clients are passed in. Demo code never reads environment variables.
 
 ### Frontend Animation Management
-[map.js](../static/map.js) is a classic `<script defer>`; it loads its ES modules with `await import` in `initMap`. Every new `.mjs` must be listed in `tools/vendor_frontend.sh`, get a `modulepreload` in index.html and, with tests, a place in `tools/check_all.sh`; then refresh `static/vendor.lock` and the SRI hashes (`update_hashes.py`).
-- The canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) draws each arc with a gradient trail and a glowing head in its family colour; `easeCircleIn` from [attack-geometry.mjs](../static/attack-geometry.mjs) keeps the easing
+[map.js](../static/map.js) is a classic `<script defer>`; it loads its ES modules with `await import` in `initMap`. A new top-level `static/*.mjs` must be listed in the local-modules loop of `tools/vendor_frontend.sh` (`static/ui/*.mjs` is picked up by a glob); every new module gets a `modulepreload` in index.html. Tests in `tests/js/*.test.mjs` and `tests/js/ui/*.test.mjs` run automatically in `tools/check_all.sh`. Then refresh `static/vendor.lock` and the SRI hashes (`update_hashes.py`).
+- The canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) draws each arc with a gradient trail and a glowing head in its family colour ("Other" thinner and without glow); `easeCircleIn` from [attack-geometry.mjs](../static/attack-geometry.mjs) keeps the easing
 - Reduced motion (OS setting or `AttackMapCore.setReducedMotion`): new arcs flash once, hives do not ripple
-- Globe mode (`AttackMapCore.setGlobe`): no world-copy offset, arcs with an endpoint on the far side are skipped frame by frame
+- Globe mode (`AttackMapCore.setGlobe`): no world-copy offset; `_visibleRoute` clips each arc at the horizon, so an arc to or from the far side stops and fades at the edge instead of being skipped or drawn through the globe. While idle the globe turns west to east (`spinFrame` in map.js), starting 30 s after the last input
+- Shading modes (`setLayers`: `mixed`, `countries`, `heatmap`, `lines`): the source-focus heat (`attack-heat`, muted plum ramp `HEAT_COLOR` in [choropleth.mjs](../static/choropleth.mjs), opacity 0.62 in Heatmap, 0.43 in Mixed) stays below the family-coloured dots, which get a thin dark outline while it shows; in Mixed the country shading fades out on zoom-in (`HEAT_FADE_START`/`HEAT_FADE_END`), in Countries it stays
+- Source dots have an invisible hit radius (`SOURCE_HIT_RADIUS`, 22 px) independent of the visible dot; the nearest source wins; a click on a sensor hive or its label opens the sensor popup
 - No new arcs while the tab is hidden, and for 1 s after it becomes visible again (`isWakingUp`)
 - A style reload (test hook `window.__reloadStyle`) calls `setStyle`; `reAddCustomLayers` restores every custom source, layer, the selection and the projection on `style.load`
 - Untrusted event fields reach the DOM only through `textContent`; the CSP forbids inline styles
@@ -76,6 +80,16 @@ The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../Da
 - `createStore` accepts only keys of the initial state; subscribers run synchronously
 - UI text is English; filters change only the live layer (arcs, dots, feed, rate), never the Pulse numbers
 - After every edit of a static `.mjs` or `.css`: `python3 update_hashes.py` (SRI in index.html), otherwise the browser refuses the file
+
+### Widget Layout
+- [ui/widget-layout.mjs](../static/ui/widget-layout.mjs): the layout model and its storage (`attack-map-widget-layout`, `WIDGET_LAYOUT_VERSION`; stored layouts are sanitized and snapped on load, never trusted) and `mountLiveWidgetLayout` for drag and resize on the map
+- [ui/widget-toolbar.mjs](../static/ui/widget-toolbar.mjs): the two round header buttons left of sound, **Arrange widgets** (`#btn-arrange`, handles on, Esc finishes) and **Customize layout** (`#btn-layout`, visibility, placement, reset)
+- [ui/live-widgets.mjs](../static/ui/live-widgets.mjs): analysis widgets shown on the live map
+- `LIVE_WIDGETS` are `countries` (Top panel), `feed`, `legend` and the `ANALYSIS_WIDGETS`; each analysis widget has a placement `live`, `analysis`, `both` or `hidden`
+- Always on a 16 px grid (`WIDGET_GRID`): position and size snap to whole cells, edges 16 px (28 px at the bottom for the map attribution), new widgets open on free space (`findFreeSpot`, 8 px gap); arrow keys move or resize by one cell, Shift by three
+- A widget grows only until all of its content shows (e.g. `FEED_LIMITS` 400–992 px in [ui/feed.mjs](../static/ui/feed.mjs), ten Top rows); content adapts to the size (feed rows and columns via container queries, Top bars)
+- Analysis drawer widgets always use the full width and height: reorder and fold only, no resize
+- Free layout only from 768 px up; phone and wall layouts stay fixed. Below 1024 px both tools sit in the "more" menu
 
 ## Data Schema
 
@@ -98,8 +112,8 @@ The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../Da
 
 **Python setup** (use virtual environment):
 ```bash
-source bin/activate  # Virtual env already exists
-pip install -r requirements.txt
+python3 -m venv .venv          # once; tools/check_all.sh uses .venv/bin/python when it exists
+.venv/bin/pip install -r requirements.txt
 ```
 
 **Dependencies** ([requirements.txt](../requirements.txt)):
@@ -128,6 +142,13 @@ pip install -r requirements.txt
 
 Without Elasticsearch and Redis: `python3 AttackMapServer.py --demo` (seeded synthetic data, never in production).
 
+### Verification
+- Full suite: `tools/check_all.sh` (offline; `--bootstrap` once per clone) must end with `check_all: ALL GREEN`
+- Python tests (unittest, no pytest): `.venv/bin/python -m unittest discover tests`
+- JS unit tests: `node --test tests/js/*.test.mjs tests/js/ui/*.test.mjs`
+- Browser smoke test: `PYTHON=.venv/bin/python node tools/e2e/smoke.mjs`
+- Vendor lock: `tools/vendor_frontend.sh --write-lock`, then `python3 update_hashes.py --check-vendor`
+
 ### Debugging Data Flow
 - **No attacks showing**: Check DataServer.py console for Elasticsearch errors
 - **WebSocket disconnects**: Check Redis connection in AttackMapServer.py
@@ -135,8 +156,10 @@ Without Elasticsearch and Redis: `python3 AttackMapServer.py --demo` (seeded syn
 - **No Pulse arriving**: Check that `attack-map:viewers` exists in Redis and the DataServer log for `Pulse <range>: round failed`
 
 ### Style Development
-- One dark theme; the tokens of the T-Pot 24.04.2 landing page are CSS custom properties at the top of [app.css](../static/app.css)
-- Breakpoints: desktop ≥ 1280 px, tablet 768–1279 px, phone < 768 px (bottom sheet)
+- [docs/STYLE_GUIDE.md](../docs/STYLE_GUIDE.md) is the reference for tokens, type, families, components, layout, widgets, map styling, motion and accessibility; keep it in step with style changes
+- One dark theme; the tokens of the T-Pot 24.04.2 landing page are CSS custom properties at the top of [app.css](../static/app.css); new colours become tokens first
+- Family colours come only from [static/families.mjs](../static/families.mjs) (`--fam`); never hex values for families in CSS
+- Breakpoints: desktop ≥ 1280 px, tablet 768–1279 px (header tools in the "more" menu below 1024 px), phone < 768 px (bottom sheet)
 - The basemap style `static/styles/dark.json` is generated by `tools/styles/generate_styles.mjs` (`--verify` checks it); `loadStyle` in [map.js](../static/map.js) loads it
 
 ## Performance Gotchas

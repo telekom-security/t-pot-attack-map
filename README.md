@@ -127,9 +127,10 @@ keep working — the data channel never depends on the map.
   with a honeycomb texture.
 - **Families:** every protocol belongs to one of twelve families. Each family has one colour,
   used for arcs and dots: `shell` (Remote shell), `web`, `files` (Files &
-  directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical) and
-  `other`. Map and UI colours come only from `static/families.mjs`, never from the `color`
-  field of a message.
+  directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical),
+  `mail`, `network` (Network services), `vpn` (VPN & Proxy), `voice` (Voice & Messaging),
+  `cloud` (Containers & Cloud) and `other`. Map and UI colours come only from
+  `static/families.mjs`, never from the `color` field of a message.
 - **Country shading:** countries are shaded by their event count in the 24 h Pulse
   (`countries`). Mixed keeps muted source density visible at every zoom and fades
   out country shading on zoom-in. Heatmap shows the density alone, behind outlined
@@ -178,7 +179,7 @@ not stop the others.
 
 | Type | Content | Cadence |
 |---|---|---|
-| `Traffic` | one honeypot event (source, sensor, port, `protocol`, `honeypot`, …), now with its protocol `family` (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `other`) | as events arrive (polled every 0.5 s) |
+| `Traffic` | one honeypot event (source, sensor, port, `protocol`, `honeypot`, …), now with its protocol `family` (`shell`, `web`, `files`, `desktop`, `data`, `ics`, `mail`, `network`, `vpn`, `voice`, `cloud`, `other`) | as events arrive (polled every 0.5 s) |
 | `Stats` | event counts for 1m/1h/24h — kept for older clients, the new UI does not use it | every 10 s |
 | `Pulse` | one time range in one message: totals and the previous period, a slot series, top honeypot types, top sources, countries, services, families, sensors and per-country details | per range, see below |
 
