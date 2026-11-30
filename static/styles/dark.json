@@ -18,6 +18,14 @@
       }
     },
     {
+      "id": "sea_honeycomb",
+      "type": "background",
+      "paint": {
+        "background-pattern": "honeycomb",
+        "background-opacity": 0.5
+      }
+    },
+    {
       "id": "earth",
       "type": "fill",
       "filter": [
@@ -35,29 +43,22 @@
       "id": "water",
       "type": "fill",
       "filter": [
-        "==",
-        "$type",
-        "Polygon"
+        "all",
+        [
+          "==",
+          "$type",
+          "Polygon"
+        ],
+        [
+          "!=",
+          "kind",
+          "ocean"
+        ]
       ],
       "source": "protomaps",
       "source-layer": "water",
       "paint": {
         "fill-color": "#000000"
-      }
-    },
-    {
-      "id": "water_honeycomb",
-      "type": "fill",
-      "source": "protomaps",
-      "source-layer": "water",
-      "filter": [
-        "==",
-        "$type",
-        "Polygon"
-      ],
-      "paint": {
-        "fill-pattern": "honeycomb",
-        "fill-opacity": 0.5
       }
     },
     {

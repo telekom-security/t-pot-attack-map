@@ -1,7 +1,7 @@
 // node --test — the family chips' click rule and the filter bar's tokens.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ascendingFamilyShares, nextFamilies, filterTokens, NO_FILTER } from '../../../static/ui/chips.mjs';
+import { descendingFamilyShares, nextFamilies, filterTokens, NO_FILTER } from '../../../static/ui/chips.mjs';
 import { FAMILY_IDS } from '../../../static/families.mjs';
 
 test('a click toggles one family; all on again gives null', () => {
@@ -23,14 +23,16 @@ test('only shows that family alone; only on the solo family shows all again', ()
   assert.deepEqual(nextFamilies(nextFamilies(null, 'data'), 'data', true), ['data']);
 });
 
-test('service family chips are ordered from fewest attacks to most', () => {
-  const pulse = { families: FAMILY_IDS.map((id, index) => ({ id, count: (index * 7) % 13 })) };
-  const rows = ascendingFamilyShares(pulse);
-  assert.deepEqual(rows.map((row) => row.count), [...rows.map((row) => row.count)].sort((a, b) => a - b));
-  assert.deepEqual(rows.filter((row) => row.count === 0).map((row) => row.id),
-    FAMILY_IDS.filter((id, index) => (index * 7) % 13 === 0).reverse());
-  // before the first Pulse the families listed first sit lowest, as they do on a tie
-  assert.deepEqual(ascendingFamilyShares(null).map((row) => row.id), [...FAMILY_IDS].reverse());
+test('service family chips are ordered from most attacks to fewest, ties in family order', () => {
+  const pulse = { families: FAMILY_IDS.map((id, index) => ({ id, count: index % 4 })) };
+  const rows = descendingFamilyShares(pulse);
+  assert.deepEqual(rows.map((row) => row.count), [...rows.map((row) => row.count)].sort((a, b) => b - a));
+  for (const count of [0, 1, 2, 3]) {
+    assert.deepEqual(rows.filter((row) => row.count === count).map((row) => row.id),
+      FAMILY_IDS.filter((id, index) => index % 4 === count));
+  }
+  // before the first Pulse the families come in their listed order, Remote shell at the bottom right
+  assert.deepEqual(descendingFamilyShares(null).map((row) => row.id), [...FAMILY_IDS]);
 });
 
 test('filter tokens: one for the families, then country, source, port, honeypot, sensor', () => {

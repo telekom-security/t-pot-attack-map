@@ -1691,9 +1691,13 @@ button { font: inherit; color: inherit; }
 .legend-button small { color: var(--mist); font-size: 12px; }
 .legend-button[aria-expanded="true"] .i { transform: rotate(180deg); }
 .legend-popover { display: flex; justify-content: flex-end; margin-top: 6px; }
+/* the largest family comes first: from the bottom right leftwards, then row by row upwards, so the
+   bottom row is always full and the remainder sits on top */
 .family-legend .chips {
   position: static;
-  justify-content: flex-end;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-start;
   max-width: none;
 }
 
@@ -1833,7 +1837,7 @@ button { font: inherit; color: inherit; }
 @media (max-width: 767px) {
   .sheet .family-legend { width: auto; max-width: none; }
   .sheet .legend-popover { margin-top: 0; }
-  .sheet .family-legend .chips { justify-content: flex-start; }
+  .sheet .family-legend .chips { flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; }
   .layout-popover, #more-list .layout-item, .live-analysis-widget { display: none !important; }
 }
 

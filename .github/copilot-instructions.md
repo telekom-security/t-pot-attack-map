@@ -26,7 +26,7 @@ Real-time cyber attack visualization tool for the [T-Pot honeypot system](https:
    - [app.mjs](../static/app.mjs) wires the UI: header, band, Top panel, live feed, service-type legend, country/source cards, attacker and sensor popups, analysis drawer, widget layout, wall mode, phone bottom sheet, settings popover; one module per part in `static/ui/`
    - WebSocket client ([ui/socket.mjs](../static/ui/socket.mjs)) connects to `/websocket`; the band, Top lists, cards, drawer and analysis widgets show only Pulse numbers ([ui/pulse-view.mjs](../static/ui/pulse-view.mjs)), `Traffic` feeds the map, the feed and the rate
    - UI state in [ui/state.mjs](../static/ui/state.mjs) (`createStore`, URL keys); stored settings in [ui/settings.mjs](../static/ui/settings.mjs) (LocalStorage `attack-map-settings`, one-time migration of the old dashboard keys); widget layout separately in `attack-map-widget-layout` (see "Widget Layout")
-   - MapLibre GL JS map on a local PMTiles basemap (`static/styles/dark.json` with honeycomb water, the only style)
+   - MapLibre GL JS map on a local PMTiles basemap (`static/styles/dark.json` with a honeycomb sea, the only style)
    - Canvas renderer ([attack-renderer.mjs](../static/attack-renderer.mjs)) for the animated arcs; MapLibre layers for dots, country shading and the source-focus heatmap; DOM markers for the sensor hives
    - `window.AttackMapCore` (in map.js) is the map's API for the UI; see the README "Map stack" section
    - Feed backlog cache in [ui/cache.mjs](../static/ui/cache.mjs): IndexedDB `TPotAttackCache` with LocalStorage and memory fallback (24h retention, 10,000 events)

@@ -26,13 +26,18 @@ test('labels start at zoom 3', () => {
   assert.equal(layer('water_waterway_label').minzoom, 13);
 });
 
-test('honeycomb water sits right above the water fill', () => {
+test('the honeycomb shows only on the sea: a background pattern under the land', () => {
   const ids = dark.layers.map((l) => l.id);
-  assert.equal(ids.indexOf('water_honeycomb'), ids.indexOf('water') + 1);
-  const comb = layer('water_honeycomb');
-  assert.equal(comb.paint['fill-pattern'], 'honeycomb');
-  assert.equal(comb['source-layer'], 'water');
-  assert.deepEqual(comb.filter, layer('water').filter);
+  assert.deepEqual(ids.slice(0, 4), ['background', 'sea_honeycomb', 'earth', 'water']);
+  const comb = layer('sea_honeycomb');
+  assert.equal(comb.type, 'background');
+  assert.equal(comb.paint['background-pattern'], 'honeycomb');
+  assert.equal(layer('water_honeycomb'), undefined);
+  // the opaque ocean fill would hide the comb; inland water (lakes) stays plain
+  const [all, upstream, notOcean] = layer('water').filter;
+  assert.equal(all, 'all');
+  assert.ok(Array.isArray(upstream));
+  assert.deepEqual(notOcean, ['!=', 'kind', 'ocean']);
 });
 
 test('the style references no remote host', () => {

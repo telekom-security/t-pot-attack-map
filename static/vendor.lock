@@ -1053,12 +1053,12 @@ static/maplibre-gl-worker.mjs	sha384-RJ0GRrHq9wcRqfdIfCduLTuHbK43iYETqiQv+XR8OL1
 static/maplibre-gl.css	sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5hhckfuIiIUflLE	vendored	npm:maplibre-gl/dist/maplibre-gl.css	6.6.0
 static/maplibre-gl.mjs	sha384-Wf5cGlTLBG2VP5WNDIH9vAGdeiw2nYya5CpUWtPY2XXMoIhzjChL0DPEYddOuq2B	vendored	npm:maplibre-gl/dist/maplibre-gl.mjs	6.6.0
 static/pmtiles.mjs	sha384-rt1przjoT+WghNs8YSJN3lGpJAi7jd/R9ZKn3LOdEnBa+num0kppF4KjTVOCaTMp	generated	tools/vendor_frontend.sh --engine (npm:pmtiles/dist/esm/index.js, fflate import -> ./fflate.mjs)	4.5.0
-static/styles/dark.json	sha384-iMIxqzdg4SLpu0WzdASAX75ppHEwGhsjRgB4YKA/Kj6fVOkH6rUiVGVCJemna0j1	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
+static/styles/dark.json	sha384-reIz+rUxfH21Zf2MtKNxfiNFj45REnYi7JSlSsXxY6PJAEdRC70k9C2l3ol5XBDy	generated	tools/styles/generate_styles.mjs	@protomaps/basemaps 5.7.2
 static/ui/band.mjs	sha384-himLQBpBiU2us0jL4ZsJGyD1Ad/IXYDTnss7KZWqnNh93G/lg0kSrV4pRl67zG2Y	local	repository source	-
 static/ui/cache.mjs	sha384-ix+Qp7RiwZd3mb1JRfPwOfOIwbEHe4Xue+rgsNUtTygRdomYKfHUBI746jKN5xSN	local	repository source	-
 static/ui/card.mjs	sha384-FmkQNG524Sips6D1LbfHmFlAoki/qg+OuD337qR9wkTvVsTtGPqqIAPurw1k9LV0	local	repository source	-
 static/ui/charts.mjs	sha384-GqGc6Eoy3mCjLyz31Z/qVkALCNP2Wt1clNagQnCRyIBbGT/UqCFlnYhJV3afDMlj	local	repository source	-
-static/ui/chips.mjs	sha384-hFWuDozZ7oeDTrWSCP52I04ewRTePJkiFb2ok+QT8c84SNBxjE5UR1Pw0ldSPNe+	local	repository source	-
+static/ui/chips.mjs	sha384-NitEibLuOQsFm9ST+m4b6EqC622bzGiasgHZ8gl2p7JXo6YWKeBy/Gd70ppvJMqu	local	repository source	-
 static/ui/dom.mjs	sha384-V+w/Rq7IeUpI0un6xeycUF+cK3UUbStWxYzuvRPrA5O0DxwS1i3e4/9DWerZQSmp	local	repository source	-
 static/ui/drawer.mjs	sha384-6iSIcZzRB3wwCeL8kcR+aqHWAwG/TT8fLTLMooFFRrmhoUBVuJWeRYLOdjzIKn1o	local	repository source	-
 static/ui/feed.mjs	sha384-eXScxnl33NfldNk8vBIoWmgF8VSdYNYl88FHImrkbmsv0wJ4n/54mX3zoREinrgV	local	repository source	-

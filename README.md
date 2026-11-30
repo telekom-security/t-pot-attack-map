@@ -38,8 +38,9 @@ Colours, type, components, widget rules and map styling are described in
   sensor, then the country name (the flag stays). Pause stops the feed and the arcs; the band
   keeps updating.
 - **Service types (bottom right):** a hideable legend and filter in one; the most frequent
-  service family sits at the bottom right and the shares decrease upwards. A click toggles a
-  family; Alt-click or double-click shows only that one.
+  service family sits at the bottom right, the shares decrease leftwards and upwards, and the
+  bottom row is always the full one. A click toggles a family; Alt-click or double-click shows
+  only that one.
 - **Details on click:** the country card (attacks, change, sparkline, services, top sources,
   honeypots, "Only … on the map", "Discover in Kibana") replaces the Top panel. Clicking a
   source dot or a feed row opens the attacker popup with "Only this source", "Kibana" and
@@ -127,8 +128,8 @@ the map area shows a clear failure notice while the band, the Top lists and the 
 keep working — the data channel never depends on the map.
 
 **Look.** The map follows the T-Pot 24.04.2 landing page:
-- **Basemap:** the dark style (`static/styles/dark.json`, the only style) draws the water
-  with a honeycomb texture.
+- **Basemap:** the dark style (`static/styles/dark.json`, the only style) draws the sea
+  with a honeycomb texture; land and lakes stay plain.
 - **Families:** every protocol belongs to one of twelve families. Each family has one colour,
   used for arcs and dots: `shell` (Remote shell), `web`, `files` (Files &
   directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical),

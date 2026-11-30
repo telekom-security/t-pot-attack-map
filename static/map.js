@@ -1253,7 +1253,7 @@ async function loadStyle(theme, hdr, url) {
     return style;
 }
 
-// The dark style's water_honeycomb layer needs this pattern. A missing image
+// The dark style's sea_honeycomb layer needs this pattern. A missing image
 // only costs the texture, never the map, so this never rejects.
 async function loadHoneycomb() {
     try {
@@ -1428,13 +1428,14 @@ async function initMap() {
     }
     window.map = map;   // D37: the ONE successful assignment
 
-    // Synchronous on purpose: MapLibre only waits for images added inside the
-    // handler. Fires again after every style reload that drops the image.
-    map.on('styleimagemissing', (e) => {
-        if (e.id === 'honeycomb' && honeycomb && !map.hasImage('honeycomb')) {
-            map.addImage('honeycomb', honeycomb, { pixelRatio: 2 });
-        }
-    });
+    // The sea_honeycomb background looks its pattern up at draw time and asks
+    // no styleimagemissing, so the image goes in up front and again after every
+    // style load (a setStyle drops all images).
+    const addHoneycomb = () => {
+        if (honeycomb && !map.hasImage('honeycomb')) map.addImage('honeycomb', honeycomb, { pixelRatio: 2 });
+    };
+    addHoneycomb();
+    map.on('style.load', addHoneycomb);
     map.on('error', handleMapError);
     map.touchZoomRotate.disableRotation();
 

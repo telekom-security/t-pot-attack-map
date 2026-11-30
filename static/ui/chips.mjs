@@ -16,10 +16,12 @@ const ONLY_MAX = 3;
 const CHIP_TITLE = 'Click to show or hide · Alt-click or double-click to show only this one';
 const FAMILY_ORDER = new Map(FAMILY_IDS.map((id, index) => [id, index]));
 
-/** Fewest attacks first, so the chips wrap upwards from the most attacked at the bottom right.
- *  Ties and the order before the first Pulse: the families listed first sit lower. */
-export function ascendingFamilyShares(pulse) {
-  return familyShares(pulse).sort((a, b) => a.count - b.count || FAMILY_ORDER.get(b.id) - FAMILY_ORDER.get(a.id));
+/** Most attacks first. The legend lays the chips out from the bottom right, leftwards and then
+ *  row by row upwards, so the bottom row is always full and the remainder sits on top; the drawer
+ *  and the phone sheet read them left to right. Ties and the order before the first Pulse: the
+ *  families listed first come first. */
+export function descendingFamilyShares(pulse) {
+  return familyShares(pulse).sort((a, b) => b.count - a.count || FAMILY_ORDER.get(a.id) - FAMILY_ORDER.get(b.id));
 }
 
 /** The families after a chip click (only: Alt-click or double click). All on again -> null. */
@@ -65,7 +67,7 @@ export function filterTokens(state, names = {}) {
 export function mountChips(root, { store }) {
   const chips = new Map();
   const byId = new Map(FAMILIES.map((f) => [f.id, f]));
-  for (const { id } of ascendingFamilyShares(null)) {
+  for (const { id } of descendingFamilyShares(null)) {
     const f = byId.get(id);
     const pct = h('span', { className: 'pct', text: '\u2013' });
     const chip = h('button', {
@@ -96,7 +98,7 @@ export function mountChips(root, { store }) {
 
   return {
     render(pulse) {
-      for (const row of ascendingFamilyShares(pulse)) {
+      for (const row of descendingFamilyShares(pulse)) {
         const chip = chips.get(row.id);
         chip.pct.textContent = row.shareText;
         root.appendChild(chip.chip);

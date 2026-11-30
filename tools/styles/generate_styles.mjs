@@ -47,26 +47,31 @@ const FLAVOR_OVERRIDES = {
   },
 };
 
-// dark only: labels stay off the attack overview, and the water carries the
+// dark only: labels stay off the attack overview, and the sea carries the
 // T-Pot honeycomb (the "honeycomb" image is registered by map.js at runtime).
+// The honeycomb is a background pattern under the opaque land, so it shows
+// exactly where no land is: it needs no per-tile layout (a tile laid out before
+// the image arrived would stay without it) and can never draw over land. The
+// black water fill then keeps to inland water (lakes, rivers, reservoirs),
+// which therefore stays plain.
 const LABEL_MINZOOM = 3;
 
 function darkPostProcess(layers) {
   const out = layers.map((l) =>
     l.type === "symbol" ? { ...l, minzoom: Math.max(l.minzoom ?? 0, LABEL_MINZOOM) } : l
   );
-  const at = out.findIndex((l) => l.id === "water");
-  if (at < 0) {
-    console.error("ERROR: no upstream 'water' layer to put the honeycomb above.");
+  const background = out.findIndex((l) => l.id === "background");
+  const earth = out.findIndex((l) => l.id === "earth");
+  const water = out.findIndex((l) => l.id === "water");
+  if (background < 0 || earth < background || water < earth) {
+    console.error("ERROR: the honeycomb needs the upstream layers 'background', 'earth' and 'water' in this order.");
     process.exit(1);
   }
-  out.splice(at + 1, 0, {
-    id: "water_honeycomb",
-    type: "fill",
-    source: "protomaps",
-    "source-layer": "water",
-    filter: out[at].filter,
-    paint: { "fill-pattern": "honeycomb", "fill-opacity": 0.5 },
+  out[water] = { ...out[water], filter: ["all", out[water].filter, ["!=", "kind", "ocean"]] };
+  out.splice(background + 1, 0, {
+    id: "sea_honeycomb",
+    type: "background",
+    paint: { "background-pattern": "honeycomb", "background-opacity": 0.5 },
   });
   return out;
 }

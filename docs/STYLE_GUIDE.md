@@ -112,9 +112,12 @@ Rules:
   colour of its pill.
 - "Other" arcs are thinner (1.25 px instead of 2 px) and have no glow, so the mapped families
   stand out.
-- The service-type legend lists the least frequent family at the top and the most frequent at
-  the bottom, next to the map's bottom edge. Before the first numbers arrive, and on a tie, the
-  family listed first (Remote shell) sits lowest.
+- The service-type legend fills from the bottom right: the most frequent family sits at the
+  bottom right, next to the map's bottom edge, and the shares decrease leftwards and then row by
+  row upwards. The bottom row is always filled first, so the remainder sits on top and no row
+  hangs in the air. The drawer and the phone sheet read the same order from the left, largest
+  first. Before the first numbers arrive, and on a tie, the family listed first (Remote shell)
+  comes first.
 - **Adding a protocol:** add its port to `PORT_MAP` in `tpot_catalog.py`, the protocol to one
   family in `_FAMILY_PROTOCOLS` there, the same entry to `FAMILY_BY_PROTOCOL` in
   `static/families.mjs`, and to `tests/fixtures/family_by_protocol.json`. Each protocol belongs
@@ -242,8 +245,10 @@ band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
 ## 9. The map
 
 - **Basemap:** one dark style generated from an allowlist by `tools/styles/generate_styles.mjs`:
-  water `--ink` with a honeycomb, land `--deep`, borders `--petrol`, labels `--mist`. The tiles
-  are local (PMTiles).
+  water `--ink`, land `--deep`, borders `--petrol`, labels `--mist`. The tiles are local
+  (PMTiles). The honeycomb shows only on the sea: it is a background pattern under the opaque
+  land (`sea_honeycomb`), and only inland water (lakes) gets an `--ink` fill, without the comb.
+  A background pattern is looked up at draw time, so no tile can miss it.
 - **Country shading:** a ramp from `#010E15` through `#1C000E`, `#38001D` and `#55002F` to
   `#73003F`, by the square root of a country's count relative to the largest; the selected
   country is magenta.

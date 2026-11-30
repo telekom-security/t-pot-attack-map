@@ -88,6 +88,9 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const pageErrors = [];
 const thirdParty = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
+// MapLibre warns 'Image "…" could not be loaded' when a tile asks for an unregistered pattern
+const imageWarnings = [];
+page.on('console', (m) => { if (/could not be loaded/.test(m.text())) imageWarnings.push(m.text().slice(0, 120)); });
 page.on('request', (r) => { if (!r.url().startsWith(BASE)) thirdParty.push(r.url()); });
 // the newest wire messages of page 1: the last Traffic, the last Pulse per range (U8, U10)
 const frames = { traffic: null, pulse: {} };
@@ -116,11 +119,21 @@ check('5. map.getMaxZoom() === header.maxZoom (§7.4)',
 check('5. window.map is the MapLibre instance (D37)',
   await page.evaluate(() => !!window.map && typeof window.map.getCanvas === 'function'));
 
-// 5c. dark basemap: the honeycomb pattern is registered on demand; labels from zoom 3
+// 5c. dark basemap: the honeycomb is a background pattern under the opaque land, so it shows
+// only on the sea; inland water stays plain; no tile ever asks for a missing image
 await page.evaluate(() => new Promise((resolve) => window.map.once('idle', resolve)));
 check('5c. honeycomb pattern registered',
-  await page.waitForFunction(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('water_honeycomb'),
+  await page.waitForFunction(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('sea_honeycomb'),
     { timeout: 10000 }).then(() => true, () => false));
+check('5c. sea honeycomb: background pattern below the land, inland water only', await safe(page.evaluate(() => {
+  const map = window.map;
+  const ids = map.getStyle().layers.map((l) => l.id);
+  const sea = map.getLayer('sea_honeycomb');
+  return sea.type === 'background' && map.getPaintProperty('sea_honeycomb', 'background-pattern') === 'honeycomb' &&
+    ids.indexOf('sea_honeycomb') < ids.indexOf('earth') && !map.getLayer('water_honeycomb') &&
+    JSON.stringify(map.getFilter('water')).includes('["!=","kind","ocean"]');
+})));
+check('5c. no "image could not be loaded" warning', imageWarnings.length === 0, imageWarnings.join(' | '));
 check('5c. labels from zoom 3', await page.evaluate(() => window.map.getLayer('places_country').minzoom >= 3));
 
 // 6. demo event reaches the registries
@@ -157,6 +170,22 @@ check('6. arcs draw above the basemap, below hives and popups',
   JSON.stringify(stacking));
 const attrib = await attribClear(page);
 check('6. the attribution sits under the chips', !!attrib && attrib.hits === 0, JSON.stringify(attrib));
+// the legend fills from the bottom right: the most frequent family there, the bottom row full
+const legendRows = await safe(page.waitForFunction(() =>
+  [...document.querySelectorAll('#chips .pct')].some((p) => p.textContent !== '\u2013'), null, { timeout: 15000 })
+  .then(() => page.evaluate(() => {
+    const chips = [...document.querySelectorAll('#chips .chip')];
+    const box = (c) => c.getBoundingClientRect();
+    const rows = new Map();
+    for (const c of chips) { const t = Math.round(box(c).top); rows.set(t, (rows.get(t) || 0) + 1); }
+    const counts = [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, n]) => n);
+    const first = box(chips[0]);
+    const lowRight = chips.every((c) => box(c).bottom <= first.bottom + 1 &&
+      (Math.round(box(c).top) !== Math.round(first.top) || box(c).right <= first.right + 1));
+    return { counts, first: chips[0].dataset.family, lowRight };
+  })));
+check('6. legend: most frequent bottom right, bottom row at least as full as the top',
+  !!legendRows && legendRows.lowRight && legendRows.counts.at(-1) >= legendRows.counts[0], JSON.stringify(legendRows));
 
 // 6b. the AttackMapCore facade
 check('6b. AttackMapCore exposes the API',
@@ -393,8 +422,9 @@ check('8. countries + choropleth restored',
 check('8. at least one non-zero choropleth intensity',
   await page.evaluate(() => Object.values(window.__choropleth.intensities()).some((v) => v > 0)));
 check('8. honeycomb back after the style reload',
-  await page.waitForFunction(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('water_honeycomb'),
+  await page.waitForFunction(() => window.map.hasImage('honeycomb') && !!window.map.getLayer('sea_honeycomb'),
     { timeout: 10000 }).then(() => true, () => false));
+check('8. still no "image could not be loaded" warning', imageWarnings.length === 0, imageWarnings.join(' | '));
 await page.evaluate(() => {
   const core = window.AttackMapCore;
   core.setGlobe(false);
