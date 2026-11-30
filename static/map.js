@@ -833,10 +833,14 @@ function applyProjection() {
     if (renderer) renderer.setGlobe(globeOn);
 }
 
+// A switch between globe and flat map shows the whole world in the new projection, as Reset view
+// does: the same zoom looks far smaller on a globe. Setting the projection it already has keeps the camera.
 function setGlobe(on) {
+    const switched = globeOn !== Boolean(on);
     globeOn = Boolean(on);
     if (mapLifecycle !== 'READY') return;   // READY applies it
     applyProjection();
+    if (switched) autoWorldView = true;
     if (autoWorldView) applyWorldFit();
 }
 

@@ -292,7 +292,8 @@ band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
 - **Sensors:** magenta hexagon hives (48 px) with a label and a ripple when attacks arrive
   (at most one every 2 s); a click opens the sensor's summary.
 - **Globe:** turns slowly from west to east (1.5° per second) after 30 s without input and
-  stops on any drag, zoom, click, selection, Pause or reduced motion.
+  stops on any drag, zoom, click, selection, Pause or reduced motion. Switching between globe
+  and flat map shows the whole world in the new view, as Reset view does.
 
 ## 10. Motion
 

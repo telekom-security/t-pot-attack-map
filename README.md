@@ -22,7 +22,8 @@ Colours, type, components, widget rules and map styling are described in
   period, the latest attack, sources, honeypots hit, and a curve of the range against the
   period before. It folds away (`b`) and remembers that.
 - **Map:** zoom, reset view and globe/flat (`g`) at the top left. The camera keeps the world
-  in the area the panels leave free. The globe turns slowly like the Earth, west to east
+  in the area the panels leave free; switching between globe and flat shows the whole world
+  again, as reset view does. The globe turns slowly like the Earth, west to east
   (one turn in four minutes); it stops on any drag, zoom or click, while a card, popup or
   hovered Top row holds a selection, on Pause and with reduced motion, and turns on 30 s
   after the last input.
@@ -151,7 +152,7 @@ keep working — the data channel never depends on the map.
   source to the hive. With reduced motion (OS setting or `setReducedMotion`) every arc
   flashes once instead, and the hives do not ripple.
 - **Globe view:** `AttackMapCore.setGlobe(true)` switches to a globe that fills 90 % of the
-  visible area; arcs that reach the far side stop and fade at the horizon, never drawing through
+  visible area (a switch either way refits the world, as `resetView()` does); arcs that reach the far side stop and fade at the horizon, never drawing through
   the globe.
 
 **`window.AttackMapCore`** is the map's API for the UI and for integrators. It exists from the

@@ -357,6 +357,44 @@ const globeFit = await safe(page.evaluate(async () => {
 }));
 check('7c. the globe fills 90 % of the visible area', !!globeFit && Math.abs(globeFit.width - globeFit.target) < 0.05 * globeFit.target,
   JSON.stringify(globeFit));
+// zoomed in by hand, a switch between globe and flat map shows the whole world as Reset view does;
+// setting the projection the map already has keeps the camera
+const switchFit = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore, map = window.map, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const byHand = async () => {
+    map.getCanvasContainer().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    map.jumpTo({ center: [139.7, 35.7], zoom: 4 });
+    await wait(100);
+  };
+  const resetZoom = async () => {
+    core.resetView();
+    await wait(100);
+    return map.getZoom();
+  };
+  const look = () => ({ zoom: map.getZoom(), lng: map.getCenter().lng, auto: window.__worldFit.isAuto(), type: map.getProjection().type });
+  await byHand();
+  core.setGlobe(false);
+  await wait(300);
+  const flat = look();
+  const flatReset = await resetZoom();
+  await byHand();
+  core.setGlobe(true);
+  await wait(300);
+  const globe = look();
+  const globeReset = await resetZoom();
+  await byHand();
+  core.setGlobe(true);
+  await wait(100);
+  const kept = look();
+  await resetZoom();
+  return { flat, flatReset, globe, globeReset, kept };
+}));
+check('7c. a switch between globe and flat map fits the world as Reset view does',
+  !!switchFit && switchFit.flat.type === 'mercator' && switchFit.flat.auto && Math.abs(switchFit.flat.zoom - switchFit.flatReset) < 1e-6 &&
+    Math.abs(switchFit.flat.lng) < 1e-6 && switchFit.globe.type === 'globe' && switchFit.globe.auto &&
+    Math.abs(switchFit.globe.zoom - switchFit.globeReset) < 1e-6 && switchFit.flatReset !== switchFit.globeReset &&
+    !switchFit.kept.auto && switchFit.kept.zoom === 4,
+  JSON.stringify(switchFit));
 
 const spin = await safe(page.evaluate(async () => {
   const core = window.AttackMapCore, map = window.map, wait = (ms) => new Promise((r) => setTimeout(r, ms));
