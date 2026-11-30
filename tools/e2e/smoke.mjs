@@ -1506,15 +1506,12 @@ await page.close();
   const feedFits = feedBlocked === 768 && feedWide.width === 992 && feedWide.country && feedWide.rep && feedWide.hp && feedWide.over <= 0 &&
     feedNarrow.width < 614 && feedNarrow.country && !feedNarrow.rep && !feedNarrow.hp && feedNarrow.over <= 0;
 
-  // a wider Top panel draws longer share bars, and its footer link stays clear of the resize handle
+  // a wider Top panel draws longer share bars
   const topBars = () => p23.evaluate(() => {
     const rows = [...document.querySelectorAll('#top-rows .rank-row:not([hidden])')];
-    const link = document.querySelector('#top-panel .panel-foot a').getBoundingClientRect();
-    const handle = document.querySelector('#top-panel .widget-resize-handle').getBoundingClientRect();
     return { width: document.getElementById('top-panel').getBoundingClientRect().width,
       bar: rows[0]?.querySelector('.bar').getBoundingClientRect().width ?? 0,
-      cut: rows.filter((r) => r.querySelector('.name').scrollWidth > r.querySelector('.name').clientWidth + 1).length,
-      linkClear: link.right <= handle.left || link.bottom <= handle.top };
+      cut: rows.filter((r) => r.querySelector('.name').scrollWidth > r.querySelector('.name').clientWidth + 1).length };
   });
   const topNarrow = await topBars();
   await resize('#top-panel .widget-resize-handle', 272, 0);
@@ -1526,8 +1523,7 @@ await page.close();
   await resize('#top-panel .widget-resize-handle', 272, 0);
   const topWide = await topBars();
   const topGrows = topStopped < 640 && topWide.width === 640 && topWide.width > topNarrow.width &&
-    topWide.bar - topNarrow.bar >= topWide.width - topNarrow.width - 1 && topWide.cut === 0 &&
-    topNarrow.linkClear && topWide.linkClear;
+    topWide.bar - topNarrow.bar >= topWide.width - topNarrow.width - 1 && topWide.cut === 0;
   await p23.click('#btn-arrange');
 
   await p23.click('#chips .chip[data-family="shell"]', { modifiers: ['Alt'], timeout: 5000 }).catch(() => {});
@@ -1664,24 +1660,23 @@ await page.close();
     !!handle && aDragged.hits.length === 0 && aDragged.rect.feed.y < aBack.rect.feed.y &&
     aDragged.rect.feed.x + aDragged.rect.feed.width <= aDragged.rect.legend.x - 8;
 
-  // the untouched Top panel above the legend at 1280 x 900
+  // the untouched Top panel above the legend at 1280 x 900: whole rows, no room for one more left over
   const pB = await open25({ width: 1280, height: 900 });
   const topWhole = await pB.evaluate(() => {
     const top = document.getElementById('top-panel');
     const box = top.getBoundingClientRect();
     const rows = [...top.querySelectorAll('.rank-row:not([hidden])')].map((r) => r.getBoundingClientRect());
-    const foot = top.querySelector('.panel-foot').getBoundingClientRect();
     return { rows: rows.length, inside: rows.every((r) => r.bottom <= box.bottom + 0.5),
-      scroll: top.scrollHeight - top.clientHeight, foot: foot.height > 0 && foot.bottom <= box.bottom + 0.5 };
+      scroll: top.scrollHeight - top.clientHeight, slack: box.bottom - (rows.at(-1)?.bottom ?? box.top) };
   });
   const bLook = await look(pB);
   await pB.close();
-  const topFits = topWhole.rows >= 3 && topWhole.rows < 10 && topWhole.inside && topWhole.scroll <= 1 && topWhole.foot &&
+  const topFits = topWhole.rows >= 3 && topWhole.rows < 10 && topWhole.inside && topWhole.scroll <= 1 && topWhole.slack < 40 &&
     bLook.hits.length === 0;
 
   // a layout arranged at 1920 px, seen in a smaller window and then at 1920 px again
   const arranged = {
-    countries: { x: 1152, y: 16, width: 448, height: 448 }, feed: { x: 16, y: 644, width: 992, height: 208 },
+    countries: { x: 1152, y: 16, width: 448, height: 400 }, feed: { x: 16, y: 644, width: 992, height: 208 },
     sources: { x: 352, y: 16, width: 272, height: 224 }, protocols: { x: 64, y: 256, width: 272, height: 256 },
     honeypots: { x: 352, y: 256, width: 272, height: 224 },
   };
@@ -1739,6 +1734,87 @@ await page.close();
   check('U26. the logo stands alone in the corner, the name is centred next to it and never cut',
     alone && Object.values(seen).every((s) => s && !s.cut && Math.abs(s.off) <= 2) && errors26.length === 0,
     JSON.stringify({ alone, seen, errors: errors26.slice(0, 3) }));
+}
+
+// U27. one name per widget in Customize layout, on the map, in the analysis and in the controls'
+// labels; the Top panel ends under its last row; Countries and services lists both, side by side
+// when the widget is wide and one above the other when it is narrow
+{
+  const ids27 = ['countries', 'feed', 'legend', 'activity', 'sources', 'distribution', 'protocols', 'honeypots', 'hours'];
+  const analysis27 = ids27.slice(3);
+  const layout27 = (placement, bounds = {}) => ({ version: 1, grid: true,
+    visible: Object.fromEntries(ids27.map((id) => [id, true])),
+    folded: Object.fromEntries(['feed', 'legend', ...analysis27].map((id) => [id, false])),
+    bounds: { ...Object.fromEntries(ids27.map((id) => [id, null])), ...bounds },
+    placement: Object.fromEntries(analysis27.map((id) => [id, placement[id] ?? 'analysis'])),
+    analysisOrder: analysis27 });
+  const errors27 = [];
+  const open27 = async (viewport, layout) => {
+    const page = await browser.newPage({ viewport });
+    page.on('pageerror', (e) => errors27.push(e.message));
+    await page.addInitScript((l) => localStorage.setItem('attack-map-widget-layout', JSON.stringify(l)), layout);
+    await page.goto(BASE + '/', { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__ui?.pulse('24h') && document.querySelector('#top-rows .rank-row'), null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    return page;
+  };
+  const lists = (page) => page.evaluate(() => {
+    const content = document.querySelector('[data-widget-content="distribution"]');
+    const box = content.getBoundingClientRect();
+    const groups = [...content.querySelectorAll('.live-widget-group')];
+    const shown = groups.map((g) => [...g.querySelectorAll('.live-widget-row')].filter((r) => !r.hidden));
+    return { heads: groups.map((g) => g.querySelector('h3')?.textContent), split: content.classList.contains('split'),
+      rows: shown.map((r) => r.length), pills: shown[1]?.filter((r) => r.querySelector('.proto')).length ?? 0,
+      inside: shown.flat().every((r) => r.getBoundingClientRect().bottom <= box.bottom + 0.5),
+      over: content.scrollHeight - content.clientHeight };
+  });
+  const allBoth = Object.fromEntries(analysis27.map((id) => [id, 'both']));
+  const pA = await open27({ width: 1920, height: 1080 }, layout27(allBoth));
+  const names = await pA.evaluate((ids) => {
+    const first = (text) => (text ?? '').split(' \u00B7 ')[0].trim();
+    const out = {};
+    for (const id of ids) {
+      const choice = document.querySelector(`#layout-controls input[name="live-widget"][value="${id}"]`)?.nextElementSibling
+        ?? document.querySelector(`#layout-controls select[name="placement-${id}"]`)?.previousElementSibling;
+      const root = document.querySelector(`[data-widget-root="${id}"]`);
+      const head = id === 'legend' ? root.querySelector('#legend-button > span') : root.querySelector('h2');
+      out[id] = { customize: choice?.textContent, map: first(head?.textContent),
+        handle: root.querySelector('.widget-move-handle')?.getAttribute('aria-label'),
+        fold: root.querySelector('.widget-fold')?.getAttribute('aria-label') ?? null };
+    }
+    return out;
+  }, ids27);
+  const wide = await lists(pA);
+  const port = await pA.evaluate(() => {
+    const row = document.querySelector('[data-widget-content="distribution"] .live-widget-services .live-widget-row');
+    row.click();
+    return window.__ui.state().port;
+  });
+  await pA.click('#btn-drawer');
+  await pA.waitForFunction(() => document.querySelectorAll('[data-analysis-widget] .analysis-widget-head h3').length === 6, null, { timeout: 10000 });
+  const drawn = await pA.evaluate((ids) => Object.fromEntries(ids.map((id) => [id,
+    document.querySelector(`[data-analysis-widget="${id}"] .analysis-widget-head h3`)?.textContent.split(' \u00B7 ')[0]])), analysis27);
+  await pA.close();
+  const pB = await open27({ width: 1440, height: 900 }, layout27({ distribution: 'live' }, { distribution: { x: 64, y: 16, width: 272, height: 400 } }));
+  const narrow = await lists(pB);
+  const topEnd = await pB.evaluate(() => {
+    const top = document.getElementById('top-panel');
+    const rows = [...top.querySelectorAll('.rank-row:not([hidden])')];
+    return { foot: !!top.querySelector('.panel-foot'), rows: rows.length,
+      slack: top.getBoundingClientRect().bottom - rows.at(-1).getBoundingClientRect().bottom };
+  });
+  await pB.close();
+  const oneName = ids27.every((id) => {
+    const n = names[id];
+    return n.customize && n.customize === n.map && n.handle === `${n.customize}: move widget` &&
+      (!n.fold || n.fold === `Fold ${n.customize}`) && (!analysis27.includes(id) || drawn[id] === n.customize);
+  });
+  const both = (l) => l.heads.join() === 'Countries,Services' && l.rows.length === 2 && l.rows[0] === l.rows[1] &&
+    l.rows[0] >= 3 && l.pills === l.rows[1] && l.inside && l.over <= 1;
+  check('U27. one name per widget everywhere; no Top panel footer; Countries and services lists both, side by side or stacked',
+    oneName && names.countries.map === 'Top lists' && both(wide) && wide.split && both(narrow) && !narrow.split &&
+      Number.isInteger(port) && !topEnd.foot && topEnd.rows === 10 && topEnd.slack <= 16 && errors27.length === 0,
+    JSON.stringify({ names, drawn, wide, narrow, port, topEnd, errors: errors27.slice(0, 3) }));
 }
 
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null

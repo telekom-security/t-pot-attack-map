@@ -26,8 +26,9 @@ Colours, type, components, widget rules and map styling are described in
   (one turn in four minutes); it stops on any drag, zoom or click, while a card, popup or
   hovered Top row holds a selection, on Pause and with reduced motion, and turns on 30 s
   after the last input.
-- **Top panel (right):** tabs Countries, Sources, Services, Honeypots and, when more than one
-  sensor reports, Sensors; ten rows with share bars, which grow when the panel is widened.
+- **Top lists (right):** tabs Countries, Sources, Services, Honeypots and, when more than one
+  sensor reports, Sensors; the heading names the tab on screen ("Top lists · Countries"); ten
+  rows with share bars, which grow when the panel is widened.
   Hovering a row highlights it on the map.
   A country row opens its card, a source row its popup or card, the other rows set their
   "Only" filter.
@@ -54,19 +55,21 @@ Colours, type, components, widget rules and map styling are described in
   header; it opens "Showing only … [Show all]", where each filter can be removed. Filters are
   kept in the URL.
 - **Analysis drawer (`d`):** a search (`/`) for an IP, country, port, protocol, honeypot or
-  sensor; activity over time; top sources with reputation; country and service rankings;
-  protocol-family distribution; honeypot sparklines; and hourly activity grouped by UTC.
+  sensor, and six widgets: Attacks over time; Top sources (with reputation); Countries and
+  services; Attacks per service type; Attacks per honeypot (with sparklines); and Attacks by
+  hour (UTC). Each widget has the same name in Customize layout, on the map and in the drawer.
   In the drawer every analysis widget uses the full width and height; on desktop and tablet
   they can be reordered and folded. **Customize layout** lets each analysis widget appear on the
   live map, in the Analysis drawer, in both, or be hidden; on the map it keeps its own size and
-  position. The numbers are the same as on the T-Pot landing page.
+  position, and Countries and services shows its two lists side by side when it is wide enough,
+  one above the other when it is narrow. The numbers are the same as on the T-Pot landing page.
 - **Layout controls:** two round header buttons next to sound. **Arrange widgets** turns on
   move and resize handles on the widgets (Esc finishes); **Customize layout** chooses which
   widgets show where and resets the layout. The layout is saved locally. The gear is
   reserved for sound, motion and local data. Map attribution starts expanded and remembers when
   it is collapsed.
-- **Wall mode (`f` or `?kiosk`):** big type, no menus, the Top panel rotates its tabs every
-  15 s, the cursor hides after 3 s, panels shift a few pixels every 4 minutes against
+- **Wall mode (`f` or `?kiosk`):** big type, no menus, the Top lists rotate their tabs every
+  15 s (dots in the heading show which one), the cursor hides after 3 s, panels shift a few pixels every 4 minutes against
   burn-in. Stale data shows "offline" and dims the numbers.
 - **Tablet and phone:** below 1280 px the Top panel starts collapsed. Below 768 px the header
   has two rows with a "more" menu, the band has no curve, and a bottom sheet (Live,
@@ -101,13 +104,14 @@ in grid sizes, and a widget near the right or bottom edge docks to it (16 px mar
 the bottom to keep the map attribution clear). Arrow keys move or resize by one cell, with
 Shift by three; saved layouts are snapped when they load. A resized widget shows as many rows
 as fit and stops growing once all of its content shows (ten Top rows, twelve sources, ten
-countries, every service family, seven honeypots; the feed at 992 px); charts stretch with it.
+countries and ten services, every service family, seven honeypots; the feed at 992 px); charts
+stretch with it.
 A widget that is shown on the map opens on free space next to the others, and once the Top
 panel is moved or resized the map no longer keeps room for it. Widgets never overlap. Dragged
 or resized, a widget stops at its neighbour and slides along its edge. When a stored layout or
 a smaller window would make widgets overlap, the widgets placed by hand get smaller or move
 aside on screen only; their saved sizes come back once there is room. The untouched Top panel
-shows only whole rows above the legend and keeps its footer in view. Below 1024 px both tools sit in
+shows only whole rows above the legend. Below 1024 px both tools sit in
 the "more" menu. Reset restores the default layout. Settings live in LocalStorage
 (`attack-map-settings`) and widget layout is stored separately as `attack-map-widget-layout`;
 settings of the old dashboard are migrated once. The feed backlog for a reload is cached in

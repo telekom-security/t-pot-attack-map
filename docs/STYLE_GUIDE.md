@@ -164,7 +164,8 @@ The name is never cut. When room gets tight, the header gives way in this order:
   background with `backdrop-filter: blur(6px)`, shadow `0 16px 40px rgba(0, 0, 0, 0.6)`.
 - `.panel-head`: title 15 px / 600 (13 px in the small analysis widgets on the map), then
   the panel's controls; the fold button is a small round icon button at the right.
-- `.panel-foot`: a hairline on top, 13 px `--mist` notes on the left, the link on the right.
+- Panels have no footer; the header and the band already show the range and the data's state.
+- A sub-head inside a small widget on the map (Countries, Services): 12 px / 700 in `--mist`.
 
 ### Rows and lists
 
@@ -208,13 +209,27 @@ The name is never cut. When room gets tight, the header gives way in this order:
 Free widget layouts exist only from 768 px up; phone and wall layouts stay fixed.
 
 The untouched Top panel shows whole rows only. When the legend below leaves it less room, it
-drops its last rows (down to three) rather than cut one or scroll its footer away.
+drops its last rows (down to three) rather than cut one.
 
 Stacking order: map overlays (arcs 2, hives 3, map popups 4) < widget grid overlay 8 <
 panels and widgets 10 < popups on the stage 11 < toast 12 < the widget being dragged 13 <
 band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
 
 ## 8. Widgets
+
+- **Names:** every widget has one name, kept in `WIDGET_NAMES`
+  ([`static/ui/widget-layout.mjs`](../static/ui/widget-layout.mjs)). Customize layout, the
+  heading on the map, the heading in the drawer and the labels of the fold, move and resize
+  controls all use it as it is. A name never repeats the range, which the header shows. Text
+  after " · " is added only where it tells something new: the tab on screen in the Top panel
+  ("Top lists · Countries"), the honeypots hit in the drawer.
+
+  | Widget | Name |
+  |---|---|
+  | Top panel | Top lists |
+  | Feed | Live attacks |
+  | Legend | Service types |
+  | Analysis | Attacks over time, Top sources, Countries and services, Attacks per service type, Attacks per honeypot, Attacks by hour (UTC) |
 
 - **Grid:** every widget sits on a 16 px grid (`WIDGET_GRID`); its position and size are
   whole cells. While arranging, the grid shows as magenta lines (16 px cells, a stronger
@@ -238,8 +253,8 @@ band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
   - Only when the stage has no room for everything does the widget that gives way cover as
     little as it can.
 - **Size follows content:** a widget shows as many rows as fit and stops growing once all of
-  its content shows (ten Top rows, twelve sources, ten countries, every family, seven
-  honeypots). Charts stretch with it.
+  its content shows (ten Top rows, twelve sources, ten countries and ten services, every
+  family, seven honeypots). Charts stretch with it.
 - **Columns adapt instead of stretching:**
   - The live feed's country and honeypot/sensor columns grow to their full length and the feed
     stops at 992 px. Narrower (container queries on the feed), it drops whole columns: first
@@ -247,10 +262,13 @@ band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
     smallest feed is 400 px.
   - In the Top panel (368–640 px) the name column is as wide as the longest name and the share
     bars take the rest.
+  - Countries and services stand side by side from 400 px of inner width (the widget opens at
+    448 px) and one above the other when narrower; both lists always show the same number of
+    rows.
 - **Analysis drawer:** its widgets always use the full width and their natural height; they can
   be reordered and folded, not resized.
 - **Handles:** while arranging, "Move" and "Resize" are small `--deep` buttons with a `--petrol`
-  border; content that would sit under the resize handle (such as a footer link) moves aside.
+  border; "Move" sits in the widget's head, "Resize" in its bottom right corner.
 - The layout is saved under the LocalStorage key `attack-map-widget-layout`.
 
 ## 9. The map

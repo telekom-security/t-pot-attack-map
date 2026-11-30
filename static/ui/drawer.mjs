@@ -9,6 +9,7 @@ import { cap, fmt } from './format.mjs';
 import { h, icon, flagImg, protoPill, clear, setVar } from './dom.mjs';
 import { repLabel } from './popup.mjs';
 import { FAMILIES } from '../families.mjs';
+import { WIDGET_NAMES } from './widget-layout.mjs';
 
 const SOURCES_MAX = 12;
 const COLUMN_MAX = 10;
@@ -42,9 +43,9 @@ export function slotText(sec) {
 
 function honeypotsTitle(pulse) {
   const hit = pulse?.honeypots ?? null;
-  if (hit === null) return 'Attacks per honeypot';
+  if (hit === null) return WIDGET_NAMES.honeypots;
   const known = pulse.honeypots_known;
-  return `Attacks per honeypot \u00B7 ${fmt(hit)}${known === null ? '' : ` of ${fmt(known)}`} hit`;
+  return `${WIDGET_NAMES.honeypots} \u00B7 ${fmt(hit)}${known === null ? '' : ` of ${fmt(known)}`} hit`;
 }
 
 /** pulse: the selected range's (sanitised) | null -> what the drawer shows */
@@ -369,14 +370,14 @@ export function mountDrawer(root, { store, chips, find, onPick, layout = null, w
     sparks = [];
     clear(body);
     body.append(
-      analysisWidget('activity', `Attack activity · ${m.name}`, timeBars(m.activity, `Attack activity in ${m.name}`, m.activitySlotSec)),
-      analysisWidget('sources', `Top sources · ${m.name}`, sourceList(m)),
-      analysisWidget('distribution', `${m.name} distribution`, h('div', { className: 'two' },
-        section('Top countries', rankList(m, m.countries, 'countries')),
-        section('Top services', rankList(m, m.services, 'services')))),
-      analysisWidget('protocols', 'Protocol families', protocolList(m.families)),
+      analysisWidget('activity', WIDGET_NAMES.activity, timeBars(m.activity, `Attacks over the ${m.name}`, m.activitySlotSec)),
+      analysisWidget('sources', WIDGET_NAMES.sources, sourceList(m)),
+      analysisWidget('distribution', WIDGET_NAMES.distribution, h('div', { className: 'two' },
+        section('Countries', rankList(m, m.countries, 'countries')),
+        section('Services', rankList(m, m.services, 'services')))),
+      analysisWidget('protocols', WIDGET_NAMES.protocols, protocolList(m.families)),
       analysisWidget('honeypots', m.honeypotsTitle, honeypotList(m)),
-      analysisWidget('hours', 'Threat activity by hour · UTC', timeBars(
+      analysisWidget('hours', WIDGET_NAMES.hours, timeBars(
         m.hours.map((row) => row.count),
         'Attacks in the last 24 hours, grouped by UTC hour',
         3600,

@@ -2,23 +2,10 @@
 // widgets) and Customize layout (which widgets show where, reset). The popover opens
 // under its button, or under More where the header tools give way to the More menu.
 
-import { ANALYSIS_WIDGETS, WIDGET_GRID } from './widget-layout.mjs';
+import { ANALYSIS_WIDGETS, WIDGET_GRID, WIDGET_NAMES } from './widget-layout.mjs';
 import { h, setVar } from './dom.mjs';
 
-const LIVE_WIDGETS = Object.freeze([
-  ['countries', 'Top countries'],
-  ['feed', 'Live attacks'],
-  ['legend', 'Service types'],
-]);
-
-const ANALYSIS_LABELS = Object.freeze({
-  activity: 'Activity over time',
-  sources: 'Top sources · reputation',
-  distribution: 'Attack distribution',
-  protocols: 'Protocol breakdown',
-  honeypots: 'Honeypot performance',
-  hours: 'Threat activity by hour',
-});
+const LIVE_WIDGETS = Object.freeze(['countries', 'feed', 'legend'].map((id) => [id, WIDGET_NAMES[id]]));
 
 const PLACEMENTS = Object.freeze([
   ['hidden', 'Off'],
@@ -53,12 +40,12 @@ export function mountWidgetToolbar(root, { layout, onEditing = () => {}, doc = d
     ANALYSIS_WIDGETS.map((id) => {
       const select = h('select', {
         className: 'layout-placement',
-        attrs: { 'aria-label': `${ANALYSIS_LABELS[id]} placement`, name: `placement-${id}` },
+        attrs: { 'aria-label': `${WIDGET_NAMES[id]} placement`, name: `placement-${id}` },
         on: { change: () => layout.setPlacement(id, select.value) },
       }, PLACEMENTS.map(([value, label]) => h('option', { attrs: { value }, text: label })));
       placementInputs.set(id, select);
       return h('label', { className: 'layout-placement-row' },
-        h('span', { text: ANALYSIS_LABELS[id] }), select);
+        h('span', { text: WIDGET_NAMES[id] }), select);
     }));
 
   const gridNote = h('span', { className: 'set-note', text: `Widgets snap to a ${WIDGET_GRID} px grid` });

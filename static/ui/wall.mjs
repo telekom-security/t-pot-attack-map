@@ -29,12 +29,11 @@ export function burnInOffset(tMs) {
 
 const kbd = (key) => h('span', { className: 'kbd', text: key });
 
-/** top: the Top panel ({ tabs() -> { list, tab, names } }); toast(node, ms) shows a note.
+/** top: the Top panel ({ tabs() -> { list, tab } }); toast(node, ms) shows a note.
  *  -> { enter({ fullscreen }), leave(), rotate(), sync() } */
 export function mountWall({ store, top, toast, doc = document, timers = globalThis, now = Date.now }) {
   const body = doc.body;
   const dots = doc.getElementById('top-dots');
-  const next = doc.getElementById('top-next');
 
   let on = false;
   let ownFullscreen = false;   // wall mode asked for the fullscreen there is now
@@ -43,16 +42,14 @@ export function mountWall({ store, top, toast, doc = document, timers = globalTh
   let cursorTimer = null;
   let shift = '';
 
+  // one dot per tab, the one on screen lit
   function sync() {
-    const { list, tab, names } = top.tabs();
+    const { list, tab } = top.tabs();
     if (dots.children.length !== list.length) {
       clear(dots);
       for (let i = 0; i < list.length; i += 1) dots.appendChild(h('i'));
     }
     [...dots.children].forEach((d, i) => d.classList.toggle('on', list[i] === tab));
-    const n = nextTab(list, tab);
-    const left = Math.max(0, Math.ceil((rotatedAt + ROTATE_MS - now()) / 1000));
-    next.textContent = n && n !== tab ? `Next: ${names[n]} in ${left} s` : '';
   }
 
   function rotate() {

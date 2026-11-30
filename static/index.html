@@ -12,7 +12,7 @@
         <!-- Integrity: python3 update_hashes.py (openssl dgst -sha384 -binary FILE | openssl base64 -A) -->
         <link rel="stylesheet" href="static/maplibre-gl.css" integrity="sha384-Q5Blg3vUVAlUKqIPJYz7wGnz40Vwrx4pVuFVicI73+8c/26Zr5hhckfuIiIUflLE">
         <link rel="stylesheet" href="static/map.css" integrity="sha384-6x1imakkTNG6a/TaanT/KCw5eVAn83g4v51t92lwEvPDILknKPAn3OmvyLBtS+xF">
-        <link rel="stylesheet" href="static/app.css" integrity="sha384-/V9UYJwFNAOnn6qHy9Cv3wKV78wX3JQny5PGruU8qPcjelTJzQRRY2cm1iE1ispk">
+        <link rel="stylesheet" href="static/app.css" integrity="sha384-Lvj8qX8rMJZHyW9qHiqCpkZjOFE2h8C3YGzxZ2y0/yE+fdTVR2XHcP+JmrUo97VR">
 
         <!-- The module graph: map.js imports the map modules, app.mjs the UI modules.
              modulepreload warms and integrity-pins every one of them (HANDOFF-v2 §14.4). -->
@@ -44,14 +44,14 @@
         <link rel="modulepreload" href="static/ui/feed.mjs" integrity="sha384-eXScxnl33NfldNk8vBIoWmgF8VSdYNYl88FHImrkbmsv0wJ4n/54mX3zoREinrgV">
         <link rel="modulepreload" href="static/ui/chips.mjs" integrity="sha384-NitEibLuOQsFm9ST+m4b6EqC622bzGiasgHZ8gl2p7JXo6YWKeBy/Gd70ppvJMqu">
         <link rel="modulepreload" href="static/ui/popup.mjs" integrity="sha384-/ahOc6oJY5O1PGE1XsS2r4xPLaZuTOiSLxljpVuQPg2+yeZS+j6sW2da4el67KLH">
-        <link rel="modulepreload" href="static/ui/top-panel.mjs" integrity="sha384-1aYWOG/gotKND4yL+1CxvPJQBadNfo9/7u9wze83CDuoCZDnbceY+aJMS72TCVOJ">
+        <link rel="modulepreload" href="static/ui/top-panel.mjs" integrity="sha384-58tdAIKehSkXlZOR800UU/nIWgEv2IhXQabxNyPO6Rp72/470bt0kXjpH22CsbZy">
         <link rel="modulepreload" href="static/ui/search.mjs" integrity="sha384-QBfgFH6DFoJVSBX1EOuvyumt/zs9hKQjzUbshNwjjHXT54ZRGg6420gn4JcwgPut">
-        <link rel="modulepreload" href="static/ui/drawer.mjs" integrity="sha384-6iSIcZzRB3wwCeL8kcR+aqHWAwG/TT8fLTLMooFFRrmhoUBVuJWeRYLOdjzIKn1o">
-        <link rel="modulepreload" href="static/ui/wall.mjs" integrity="sha384-WLPFrYzsEGSVO7T+8xVCncAdWBeLlVdN007sH6XfM5B2IO3UkzIDfN1rADZKaCSk">
+        <link rel="modulepreload" href="static/ui/drawer.mjs" integrity="sha384-/4ntYVLhjLP6uLLQv8bFeULH31MZ8IC+e593GU7BYpqc8MRgpAgN3S/VbjU8aPI4">
+        <link rel="modulepreload" href="static/ui/wall.mjs" integrity="sha384-jI1/MlX5hHJ3Ye7PALNVlveesutqoVIyEjJQ7TsB38NGDGPbNJ7RH8RZF1u4hVeM">
         <link rel="modulepreload" href="static/ui/sheet.mjs" integrity="sha384-Rt70j00xsOemn9KWLmU79iPkBxFfxm/1q7xuWjFHyvMo8fXBoVFxiWMv2Yz/dVdx">
         <link rel="modulepreload" href="static/ui/sound.mjs" integrity="sha384-DxydsDzJDddD1ew74HGsJMHixcp0zc38jfcbiHqZqdJGe45ZIzMgMKLeOw5X90Z5">
         <link rel="modulepreload" href="static/ui/settings-popover.mjs" integrity="sha384-L3pfn4OKY17tt1d4ABZTV8vH12LjEjTqI3qCxpwyw0DX5EcUYMJfv6sZ7AsdXR5m">
-        <link rel="modulepreload" href="static/ui/widget-layout.mjs" integrity="sha384-NqubohAG86yQkNSH7AKip9/nYWzabZNme/ydPyrjaxdvEZMOpTATJ8lw0PVkwnGP">
+        <link rel="modulepreload" href="static/ui/widget-layout.mjs" integrity="sha384-RmyFmBxQzMHsZSe6DV8vZ5KAymhPgC7DnSy/jIjfXLfmdU0cQ4zk7qVPTXzRfgWe">
         <link rel="modulepreload" href="static/ui/card.mjs" integrity="sha384-FmkQNG524Sips6D1LbfHmFlAoki/qg+OuD337qR9wkTvVsTtGPqqIAPurw1k9LV0">
     </head>
 
@@ -202,14 +202,13 @@
             </div>
             <aside class="panel top-panel" id="top-panel" data-widget-root="countries" aria-labelledby="top-title">
                 <div class="panel-head">
-                    <h2 id="top-title">Top countries</h2>
+                    <h2 id="top-title">Top lists · Countries</h2>
                     <span class="dots" id="top-dots" aria-hidden="true"></span>
-                    <button class="mini-button" id="top-collapse" type="button" title="Fold the Top lists" aria-controls="top-body" aria-expanded="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-up"/></svg></button>
+                    <button class="mini-button" id="top-collapse" type="button" title="Fold Top lists" aria-controls="top-body" aria-expanded="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-up"/></svg></button>
                 </div>
                 <div class="top-body" id="top-body">
                     <div class="tabs" id="top-tabs" role="tablist" aria-label="Top lists"></div>
                     <div class="rank" id="top-rows" role="tabpanel"></div>
-                    <div class="panel-foot"><span class="next" id="top-next"></span><span id="top-updated"></span><a id="top-drawer" href="#">All in the analysis <span class="kbd">d</span></a></div>
                 </div>
             </aside>
             <aside class="panel card card-panel" id="card" tabindex="-1" hidden>
@@ -234,7 +233,7 @@
             <aside class="family-legend" id="family-legend" data-widget-root="legend" aria-label="Service types">
                 <div class="legend-controls">
                     <button class="legend-button" id="legend-button" type="button" aria-expanded="false" aria-controls="legend-popover">
-                        <span>Service types</span><small id="family-count">12 families</small><svg class="i" viewBox="0 0 12 12" aria-hidden="true"><use href="#i-chevron"/></svg>
+                        <span>Service types</span><small id="family-count">12 types</small><svg class="i" viewBox="0 0 12 12" aria-hidden="true"><use href="#i-chevron"/></svg>
                     </button>
                 </div>
                 <div class="legend-popover" id="legend-popover" hidden>
@@ -277,6 +276,6 @@
         </section>
 
         <script src="static/map.js" defer integrity="sha384-Wz3h3KzoB6Nv8HAYuu7sKF16NYIzzpmRNzSStCZSHhRx7h0KzMYkurDVXK8lfGkA"></script>
-        <script type="module" src="static/app.mjs" integrity="sha384-77piA1u9+UKxlSRMhzXGR6YJBpu26Pqfigyxc1WqAWpJ5g4bKDIP+OTvMifdBcm4"></script>
+        <script type="module" src="static/app.mjs" integrity="sha384-mmGlCxo52Jmi/o7VZbvJ3Ao7n1CdaEDRysxXBGF3rMwPia2j4PZ2rUle9rvZwhIL"></script>
     </body>
 </html>

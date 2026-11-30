@@ -9,6 +9,20 @@ export const LIVE_WIDGETS = Object.freeze(['countries', 'feed', 'legend', ...ANA
 const ORIGINAL_LIVE_WIDGETS = Object.freeze(['countries', 'feed', 'legend']);
 export const ALL_WIDGETS = LIVE_WIDGETS;
 
+// one name per widget, the same in Customize layout, on the map, in the analysis and in the
+// controls' labels; the range is in the header, so no name repeats it
+export const WIDGET_NAMES = Object.freeze({
+  countries: 'Top lists',
+  feed: 'Live attacks',
+  legend: 'Service types',
+  activity: 'Attacks over time',
+  sources: 'Top sources',
+  distribution: 'Countries and services',
+  protocols: 'Attacks per service type',
+  honeypots: 'Attacks per honeypot',
+  hours: 'Attacks by hour (UTC)',
+});
+
 // widgets always sit on this grid; app.css sizes the untouched widgets in whole cells too
 export const WIDGET_GRID = 16;
 // the far edges keep the near edges' margin (--inset); the bottom one clears the map attribution
@@ -553,7 +567,7 @@ export function mountLiveWidgetLayout(stage, layout, { doc = document, win = win
 
   for (const [id, root] of roots) {
     if (!root) continue;
-    const label = root.querySelector('h2')?.textContent ?? (id === 'legend' ? 'Service types' : id);
+    const label = WIDGET_NAMES[id] ?? id;
     const moveHandle = makeHandle(id, 'move', label);
     const resizeHandle = makeHandle(id, 'resize', label);
     const header = root.querySelector('.panel-head, .legend-controls');
@@ -571,7 +585,7 @@ export function mountLiveWidgetLayout(stage, layout, { doc = document, win = win
   const legendPopover = legend?.querySelector('#legend-popover');
   const legendButton = legend?.querySelector('#legend-button');
   const familyCount = legend?.querySelector('#family-count');
-  if (familyCount) familyCount.textContent = `${FAMILIES.length} families`;
+  if (familyCount) familyCount.textContent = `${FAMILIES.length} types`;
   legendButton?.addEventListener('click', () => layout.setFolded('legend', !layout.get().folded.legend));
 
   for (const id of ANALYSIS_WIDGETS) {
@@ -608,7 +622,7 @@ export function mountLiveWidgetLayout(stage, layout, { doc = document, win = win
     if (feedRows && feedFold) {
       feedRows.hidden = current.folded.feed;
       feedFold.setAttribute('aria-expanded', String(!current.folded.feed));
-      feedFold.title = current.folded.feed ? 'Unfold Live attacks' : 'Fold Live attacks';
+      feedFold.title = `${current.folded.feed ? 'Unfold' : 'Fold'} ${WIDGET_NAMES.feed}`;
       feedFold.querySelector('use')?.setAttribute('href', current.folded.feed ? '#i-down' : '#i-up');
     }
     if (legendPopover && legendButton) {
@@ -623,7 +637,7 @@ export function mountLiveWidgetLayout(stage, layout, { doc = document, win = win
       if (!root || !fold) continue;
       if (content) content.hidden = current.folded[id] === true;
       fold.setAttribute('aria-expanded', String(!current.folded[id]));
-      fold.setAttribute('aria-label', `${current.folded[id] ? 'Unfold' : 'Fold'} ${root.querySelector('h2')?.textContent ?? 'widget'}`);
+      fold.setAttribute('aria-label', `${current.folded[id] ? 'Unfold' : 'Fold'} ${WIDGET_NAMES[id]}`);
       fold.title = current.folded[id] ? 'Unfold widget' : 'Fold widget';
       fold.querySelector('use')?.setAttribute('href', current.folded[id] ? '#i-down' : '#i-up');
     }

@@ -854,7 +854,7 @@ button { font: inherit; color: inherit; }
 
 .panel-head .spacer { flex: 1; }
 .top-panel.collapsed .top-body { display: none; }
-/* sized by hand, the panel shows the rows that fit above its footer (up to the ten of a list) */
+/* sized by hand, the panel shows the rows that fit (up to the ten of a list) */
 .top-panel.widget-customized:not(.collapsed) { display: flex; flex-direction: column; overflow: hidden; }
 .top-panel.widget-customized:not(.collapsed) .top-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .top-panel.widget-customized:not(.collapsed) .rank { flex: 1 1 auto; align-content: start; min-height: 0; overflow: hidden; }
@@ -921,24 +921,6 @@ button { font: inherit; color: inherit; }
 .rank .bar i { display: block; width: var(--share, 0%); height: 100%; border-radius: 2px; background: var(--fam, var(--magenta)); }
 .rank-empty { grid-column: 1 / -1; margin: 0; padding: 4px 0 10px; font-size: 14px; color: var(--mist); }
 
-.panel-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 14px 12px;
-  border-top: 1px solid var(--comb-lit);
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--mist);
-}
-
-.panel-foot a { display: inline-flex; align-items: center; gap: 6px; color: var(--glass); text-decoration: none; }
-/* while arranging, the resize handle sits in the footer's right corner, so the link moves aside */
-@media (min-width: 768px) {
-  .widget-edit-mode .top-panel .panel-foot { padding-right: 76px; }
-}
-.panel-foot a:hover { text-decoration: underline; text-decoration-color: var(--magenta); text-underline-offset: 3px; }
 .kbd { display: inline-block; min-width: 22px; padding: 0 6px; border: 1px solid var(--petrol); border-radius: 6px; font-size: 12px; line-height: 20px; text-align: center; color: var(--mist); }
 
 /* the country card and the source card */
@@ -1295,7 +1277,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- wall mode (spec 6.7): big type, no controls, everything drifts a little against burn-in ---------- */
 
-.range-text, .top-panel .dots, .top-panel .next { display: none; }
+.range-text, .top-panel .dots { display: none; }
 .toast-text .i { margin-right: 6px; vertical-align: -3px; color: var(--glass); }
 .toast-text .kbd { margin: 0 2px; }
 
@@ -1326,7 +1308,7 @@ button { font: inherit; color: inherit; }
 .wall .curve { height: 84px; }
 .wall .band-read .fold { display: none; }
 
-.wall .ctl, .wall #feed-pause, .wall .top-panel .tabs, .wall #top-collapse, .wall #top-drawer { display: none; }
+.wall .ctl, .wall #feed-pause, .wall .top-panel .tabs, .wall #top-collapse { display: none; }
 
 .wall .top-panel, .wall .card-panel { width: 480px; }
 .wall .top-panel.collapsed .top-body { display: block; }
@@ -1337,7 +1319,6 @@ button { font: inherit; color: inherit; }
 .wall .top-panel .dots { display: flex; gap: 6px; }
 .wall .top-panel .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--comb-lit); }
 .wall .top-panel .dots i.on { background: var(--magenta); }
-.wall .top-panel .next { display: inline; }
 
 .wall .feed { width: 860px; }
 .wall .feed-rows { font-size: 16px; grid-template-columns: 72px 20px minmax(0, 1fr) 150px 124px 100px 210px; }
@@ -1662,7 +1643,6 @@ button { font: inherit; color: inherit; }
   .sheet .tabs { padding: 0 16px 8px; }
   .sheet .rank { padding: 0 16px 6px; }
   .sheet .rank-row { height: var(--hit); }
-  .sheet .panel-foot { padding: 8px 16px 12px; }
 
   /* a card or the attacker popup fills the sheet */
   .sheet .src-row { height: var(--hit); }
@@ -1769,7 +1749,8 @@ button { font: inherit; color: inherit; }
 .live-analysis-widget:not(.widget-customized):not(.widget-folded) { height: var(--live-widget-height); }
 .live-analysis-activity:not(.widget-customized) { --live-widget-height: 160px; top: 16px; left: 64px; }
 .live-analysis-sources:not(.widget-customized) { --live-widget-height: 224px; top: 16px; left: 352px; }
-.live-analysis-distribution:not(.widget-customized) { --live-widget-height: 224px; top: 16px; left: 640px; }
+/* countries and services stand side by side from the start */
+.live-analysis-distribution:not(.widget-customized) { --live-widget-height: 224px; width: 448px; top: 16px; left: 640px; }
 .live-analysis-protocols:not(.widget-customized) { --live-widget-height: 256px; top: 256px; left: 64px; }
 .live-analysis-honeypots:not(.widget-customized) { --live-widget-height: 224px; top: 256px; left: 352px; }
 .live-analysis-hours:not(.widget-customized) { --live-widget-height: 128px; top: 256px; left: 640px; }
@@ -1793,6 +1774,13 @@ button { font: inherit; color: inherit; }
 /* the address and the family name come first; the reputation and the bar take what is left */
 .live-analysis-sources .widget-live-content { grid-template-columns: 18px minmax(0, max-content) minmax(0, 1fr) auto; }
 .live-analysis-protocols .widget-live-content { grid-template-columns: minmax(0, max-content) minmax(24px, 1fr) auto; }
+/* countries and services: one above the other, side by side once the widget is wide enough (.split, live-widgets.mjs) */
+.live-analysis-distribution .widget-live-content { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 8px 16px; }
+.live-analysis-distribution .widget-live-content.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.live-widget-group { display: grid; grid-template-rows: 18px; grid-auto-rows: 28px; align-content: start; gap: 4px 7px; min-width: 0; }
+.live-widget-countries { grid-template-columns: 18px minmax(0, 1fr) auto; }
+.live-widget-services { grid-template-columns: minmax(0, 1fr) auto; }
+.live-widget-subhead { grid-column: 1 / -1; margin: 0; padding: 0 4px; color: var(--mist); font-size: 12px; font-weight: 700; line-height: 18px; }
 .live-analysis-activity .widget-live-content, .live-analysis-hours .widget-live-content {
   display: flex;
   flex-direction: column;
@@ -1848,7 +1836,7 @@ button { font: inherit; color: inherit; }
     .top-panel:not(.widget-customized) { max-height: round(down, 100% - var(--inset) - max(112px, var(--legend-room, 0px)), 16px); }
     .live-analysis-widget:not(.widget-customized) { max-height: round(down, 100% - 32px, 16px); }
     body:not(.wall) .top-panel:not(.collapsed):not(.widget-customized) {
-      min-height: min(448px, round(down, 100% - var(--inset) - max(112px, var(--legend-room, 0px)), 16px));
+      min-height: min(400px, round(down, 100% - var(--inset) - max(112px, var(--legend-room, 0px)), 16px));
     }
   }
 

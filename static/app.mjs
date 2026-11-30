@@ -436,10 +436,11 @@ function previewRow(tab, row) {
   else syncSelection();
 }
 
-const topPanel = mountTopPanel(topEl, { store, now, onRow: onTopRow, onHover: previewRow, folded: topFolded });
+const topPanel = mountTopPanel(topEl, { store, onRow: onTopRow, onHover: previewRow, folded: topFolded });
 const liveWidgets = mountLiveWidgets(stage, {
   onSource: (ip) => openSource(ip),
   onCountry: (iso) => store.set({ country: iso }),
+  onPort: (port) => store.set({ port }),
   onService: (family) => store.set({ families: [family] }),
   onHoneypot: (name) => store.set({ honeypot: name }),
 });
@@ -523,10 +524,6 @@ function onPick(r, opener = null) {
 const drawer = mountDrawer(drawerEl, { store, chips: (el) => mountChips(el, { store }), find, onPick, layout: widgetLayout });
 const toggleDrawer = () => (store.get().drawer ? drawer.close() : drawer.open());
 $('btn-drawer').addEventListener('click', toggleDrawer);
-$('top-drawer').addEventListener('click', (ev) => {
-  ev.preventDefault();
-  drawer.open();
-});
 
 // ---------- wall mode ----------
 
@@ -848,7 +845,6 @@ connect({
 setInterval(() => {
   band.tick();
   feed.setRate(rate.perMinute());
-  topPanel.tick();
 }, 1000);
 
 // ---------- test hook ----------

@@ -1,11 +1,12 @@
 // static/ui/top-panel.mjs — the Top panel (spec 6.2): the ten largest of the selected range per
-// tab, with a share bar, count and share; tabs with a roving tabindex; a fold button; a footer
-// with the age of the lists. Rows are buttons, reused across renders so focus and hover stay put.
+// tab, with a share bar, count and share; tabs with a roving tabindex; a fold button. Rows are
+// buttons, reused across renders so focus and hover stay put.
 
 import { familyColor } from '../families.mjs';
 import { RANGE_META, tabsFor, topRows } from './pulse-view.mjs';
-import { ago, fmt } from './format.mjs';
+import { fmt } from './format.mjs';
 import { h, flagImg, protoPill, clear, setVar } from './dom.mjs';
+import { WIDGET_NAMES } from './widget-layout.mjs';
 
 const ROWS = 10;
 const ROW_HEIGHT = 30;
@@ -31,29 +32,17 @@ const TITLE = Object.freeze({
   sensors: (r) => `Show only ${r.label} on the map`,
 });
 
-const finite = (v) => typeof v === 'number' && Number.isFinite(v);
-
-/** "updated 12 s ago · every 60 s": the lists' age since the backend computed them */
-export function footText(entry, now) {
-  const p = entry?.pulse;
-  if (!p) return 'waiting for the first numbers';
-  const lag = finite(p.at) && finite(p.lists_at) ? Math.max(0, p.at - p.lists_at) : 0;
-  return `updated ${ago(lag + (now - entry.receivedAt))} \u00B7 every ${RANGE_META[p.range].listsEvery} s`;
-}
-
-/** root: #top-panel. now() is the app's clock. onRow(tab, row, button, event) on a row click;
+/** root: #top-panel. onRow(tab, row, button, event) on a row click;
  *  onHover(tab, row) when the pointer enters a row, onHover(null) when it leaves; folded(state):
  *  whether the panel is folded (the layout may decide when topCollapsed is null).
- *  -> { render(entry), tick(), focusTab(), refold(), refit(), tabs() -> { list, tab, names } of the tabs on screen,
+ *  -> { render(entry), focusTab(), refold(), refit(), tabs() -> { list, tab } of the tabs on screen,
  *        limits: { minWidth, maxWidth, height() } of what the ten rows need and can fill once the panel is sized by hand } */
-export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, folded = (s) => s.topCollapsed === true } = {}) {
+export function mountTopPanel(root, { store, onRow, onHover, folded = (s) => s.topCollapsed === true } = {}) {
   const title = root.querySelector('#top-title');
   const fold = root.querySelector('#top-collapse');
   const foldIcon = fold.querySelector('use');
   const tabsEl = root.querySelector('#top-tabs');
   const rowsEl = root.querySelector('#top-rows');
-  const updated = root.querySelector('#top-updated');
-  const foot = root.querySelector('.panel-foot');
   const view = root.ownerDocument.defaultView;
 
   let entry = null;
@@ -162,7 +151,7 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
   }
 
   // a panel sized by hand shows the rows that fit and hides the rest, never cuts one; an untouched
-  // panel that meets the chips drops its last rows rather than cut one and scroll its footer away
+  // panel that meets the chips drops its last rows rather than cut one
   function fit() {
     const rows = [...rowsEl.querySelectorAll('.rank-row')];
     const show = (el, on) => {
@@ -188,10 +177,10 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
   // a taller stage or a lower legend gives an untouched panel room the rows themselves do not see
   view.addEventListener('resize', fit);
 
-  // the head, tabs, footer, the list's padding and the borders: what the rows do not fill
+  // the head, tabs, the list's padding and the borders: what the rows do not fill
   function chrome() {
     const rs = view.getComputedStyle(root);
-    return root.querySelector('.panel-head').offsetHeight + tabsEl.offsetHeight + foot.offsetHeight
+    return root.querySelector('.panel-head').offsetHeight + tabsEl.offsetHeight
       + px(view.getComputedStyle(rowsEl).paddingBottom) + px(rs.borderTopWidth) + px(rs.borderBottomWidth);
   }
 
@@ -218,7 +207,7 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
   function setFolded(on) {
     root.classList.toggle('collapsed', on);
     fold.setAttribute('aria-expanded', String(!on));
-    fold.title = on ? 'Unfold the Top lists' : 'Fold the Top lists';
+    fold.title = `${on ? 'Unfold' : 'Fold'} ${WIDGET_NAMES.countries}`;
     foldIcon.setAttribute('href', on ? '#i-down' : '#i-up');
   }
 
@@ -230,11 +219,10 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     const state = store.get();
     const list = tabsFor(pulse);
     tab = list.includes(state.topTab) ? state.topTab : 'countries';
-    title.textContent = `Top ${tab} \u00B7 ${RANGE_META[state.range].name}`;
+    title.textContent = `${WIDGET_NAMES.countries} \u00B7 ${TABS[tab]}`;
     drawTabs(list);
     drawRows(pulse);
     mark(state);
-    updated.textContent = footText(entry, now());
     fit();
   }
 
@@ -247,9 +235,6 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
 
   return {
     render,
-    tick() {
-      updated.textContent = footText(entry, now());
-    },
     focusTab() {
       tabsEl.querySelector('[aria-selected="true"]')?.focus();
     },
@@ -257,7 +242,7 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     refold: () => setFolded(folded(store.get())),
     /** after the room above the legend changed: the rows an untouched panel can show */
     refit: fit,
-    tabs: () => ({ list: [...tabsEl.children].map((b) => b.dataset.tab), tab, names: TABS }),
+    tabs: () => ({ list: [...tabsEl.children].map((b) => b.dataset.tab), tab }),
     limits,
   };
 }

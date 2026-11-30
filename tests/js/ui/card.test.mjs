@@ -1,10 +1,9 @@
-// node --test — the country and source card models, and the Top panel's footer.
+// node --test — the country and source card models.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countryModel, sourceModel } from '../../../static/ui/card.mjs';
-import { footText } from '../../../static/ui/top-panel.mjs';
 import { sanitizePulse } from '../../../static/ui/pulse-view.mjs';
-import { AT, wirePulse } from './pulse-fixture.mjs';
+import { wirePulse } from './pulse-fixture.mjs';
 
 const pulse = sanitizePulse(wirePulse());
 const local = {
@@ -113,13 +112,4 @@ test('the source card: from the 24h Pulse, else from the session', () => {
   assert.equal(m.note, 'Not on the map right now \u00B7 seen 3 \u00D7 in this session');
   assert.equal(sourceModel({ ip: '10.0.0.1' }).country, 'Unknown');
   for (const ip of [null, '', 'not an ip', 42]) assert.equal(sourceModel({ ip }), null);
-});
-
-test('the Top panel footer: the lists age since the Pulse computed them', () => {
-  const entry = { pulse, receivedAt: AT };
-  assert.equal(footText(entry, AT), 'updated 12 s ago \u00B7 every 60 s');
-  assert.equal(footText(entry, AT + 5000), 'updated 17 s ago \u00B7 every 60 s');
-  assert.equal(footText({ pulse: { ...pulse, lists_at: null }, receivedAt: AT }, AT + 3000), 'updated 3 s ago \u00B7 every 60 s');
-  assert.equal(footText({ pulse: { ...pulse, range: '1m' }, receivedAt: AT }, AT), 'updated 12 s ago \u00B7 every 10 s');
-  assert.equal(footText(null, AT), 'waiting for the first numbers');
 });

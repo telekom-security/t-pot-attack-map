@@ -1,17 +1,8 @@
-import { ANALYSIS_WIDGETS } from './widget-layout.mjs';
+import { ANALYSIS_WIDGETS, WIDGET_NAMES } from './widget-layout.mjs';
 import { drawerModel } from './drawer.mjs';
 import { FAMILIES } from '../families.mjs';
 import { fmt } from './format.mjs';
-import { h, icon, flagImg, setVar } from './dom.mjs';
-
-const WIDGETS = Object.freeze([
-  ['activity', 'Activity over time'],
-  ['sources', 'Top sources · reputation'],
-  ['distribution', 'Attack distribution'],
-  ['protocols', 'Protocol breakdown'],
-  ['honeypots', 'Honeypot performance'],
-  ['hours', 'Threat activity by hour'],
-]);
+import { h, icon, flagImg, protoPill, setVar } from './dom.mjs';
 
 // a list shows as many rows as fit, up to what its data can hold: the backend's top sources,
 // the drawer's columns, every family, the seven honeypot types of the Pulse
@@ -20,11 +11,17 @@ const ROW = 28;
 const ROW_GAP = 4;
 const MIN_ROWS = 3;
 const LIST_MAX_WIDTH = 640;
+// countries and services: side by side from this inner width on, one above the other below it
+const SPLIT_WIDTH = 400;
+const SUBHEAD = 18;
+const GROUP_GAP = 8;
 // the charts stretch their bars, within these heights
 const CHART_HEIGHT = Object.freeze({ activity: { min: 128, max: 384 }, hours: { min: 112, max: 320 } });
 
 const px = (value) => parseFloat(value) || 0;
 const listHeight = (rows) => rows * ROW + Math.max(0, rows - 1) * ROW_GAP;
+// a sub-head and its rows
+const groupHeight = (rows) => SUBHEAD + rows * (ROW_GAP + ROW);
 
 function empty() {
   return h('p', { className: 'rank-empty', text: 'Waiting for the first numbers…' });
@@ -58,7 +55,23 @@ function listRow(label, count, onClick, leading = null, trailing = null) {
   h('span', { className: 'live-widget-count num', text: count }));
 }
 
-export function mountLiveWidgets(stage, { onSource, onCountry, onService, onHoneypot } = {}) {
+// a sub-list with its own head: rows are [leading,] label, count
+function group(head, kind, rows) {
+  return h('section', { className: `live-widget-group live-widget-${kind}` },
+    h('h3', { className: 'live-widget-subhead', text: head }),
+    ...(rows.length ? rows : [empty()]));
+}
+
+function groupRow(title, label, count, onClick, leading = null) {
+  return h('button', {
+    className: 'live-widget-row',
+    attrs: { type: 'button', title },
+    on: { click: onClick },
+  }, leading, h('span', { className: 'live-widget-label' }, label),
+  h('span', { className: 'live-widget-count num', text: count }));
+}
+
+export function mountLiveWidgets(stage, { onSource, onCountry, onPort, onService, onHoneypot } = {}) {
   const roots = new Map();
   const contents = new Map();
   const view = stage.ownerDocument.defaultView;
@@ -73,12 +86,32 @@ export function mountLiveWidgets(stage, { onSource, onCountry, onService, onHone
       + px(rs.borderTopWidth) + px(rs.borderBottomWidth);
   }
 
+  // the inner width decides whether countries and services stand side by side
+  function split() {
+    const content = contents.get('distribution');
+    const cs = view.getComputedStyle(content);
+    const wide = content.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight) >= SPLIT_WIDTH;
+    content.classList.toggle('split', wide);
+    return wide;
+  }
+
   // rows past the content's height are hidden, never cut
   function fit(id) {
     const content = contents.get(id);
     if (!CAPACITY[id] || content.hidden) return;
     const cs = view.getComputedStyle(content);
     const room = content.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+    if (id === 'distribution') {
+      // each list gets the same number of rows
+      const wide = split();
+      const lists = wide ? 1 : 2;
+      const fixed = lists * SUBHEAD + (lists - 1) * GROUP_GAP;
+      const rows = Math.max(1, Math.floor((room - fixed) / (lists * (ROW + ROW_GAP))));
+      for (const list of content.querySelectorAll('.live-widget-group')) {
+        list.querySelectorAll('.live-widget-row').forEach((row, index) => { row.hidden = index >= rows; });
+      }
+      return;
+    }
     const rows = Math.max(1, Math.floor((room + ROW_GAP) / (ROW + ROW_GAP)));
     content.querySelectorAll('.live-widget-row').forEach((row, index) => { row.hidden = index >= rows; });
   }
@@ -89,7 +122,8 @@ export function mountLiveWidgets(stage, { onSource, onCountry, onService, onHone
     })
     : null;
 
-  for (const [id, title] of WIDGETS) {
+  for (const id of ANALYSIS_WIDGETS) {
+    const title = WIDGET_NAMES[id];
     const fold = h('button', {
       className: 'mini-button widget-fold',
       attrs: { type: 'button', 'aria-expanded': 'true', 'aria-label': `Fold ${title}` },
@@ -109,13 +143,19 @@ export function mountLiveWidgets(stage, { onSource, onCountry, onService, onHone
     resized?.observe(content);
   }
 
-  /** what each widget's content can fill, for the layout's resize: { id: { maxWidth?, height() } } */
+  /** what each widget's content can fill, for the layout's resize: { id: { maxWidth?, height() } };
+   *  the layout sets the width first, so the countries and services can stack or stand side by side */
   const limits = Object.fromEntries(ANALYSIS_WIDGETS.map((id) => [id, {
     maxWidth: CAPACITY[id] ? LIST_MAX_WIDTH : undefined,
     height() {
       if (roots.get(id).classList.contains('widget-folded')) return null;
       if (CHART_HEIGHT[id]) return CHART_HEIGHT[id];
       const fixed = chrome(id);
+      if (id === 'distribution') {
+        const lists = split() ? 1 : 2;
+        const of = (rows) => fixed + lists * groupHeight(rows) + (lists - 1) * GROUP_GAP;
+        return { min: of(MIN_ROWS), max: of(CAPACITY[id]) };
+      }
       return { min: fixed + listHeight(MIN_ROWS), max: fixed + listHeight(CAPACITY[id]) };
     },
   }]));
@@ -135,9 +175,16 @@ export function mountLiveWidgets(stage, { onSource, onCountry, onService, onHone
     )) : [emptyState()]));
 
     const countries = model.countries.slice(0, CAPACITY.distribution);
-    contents.get('distribution').replaceChildren(...(countries.length ? countries.map((row) => listRow(
-      row.label, row.countText, () => onCountry?.(row.iso), flagImg(row.iso), null,
-    )) : [emptyState()]));
+    const services = model.services.slice(0, CAPACITY.distribution);
+    contents.get('distribution').replaceChildren(...(countries.length || services.length ? [
+      group('Countries', 'countries', countries.map((row) => groupRow(
+        `Show ${row.label}`, row.label, row.countText, () => onCountry?.(row.iso), flagImg(row.iso),
+      ))),
+      group('Services', 'services', services.map((row) => groupRow(
+        `Show only ${row.label} on the map`, protoPill(row.protocol, row.port, row.family), row.countText,
+        () => onPort?.(row.port),
+      ))),
+    ] : [emptyState()]));
 
     const families = model.families.slice().sort((a, b) => b.count - a.count).slice(0, CAPACITY.protocols);
     contents.get('protocols').replaceChildren(...(families.length ? families.map((row) => {
