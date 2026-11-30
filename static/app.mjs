@@ -445,7 +445,8 @@ const liveWidgets = mountLiveWidgets(stage, {
 });
 const liveWidgetLayout = mountLiveWidgetLayout(stage, widgetLayout, {
   limits: { countries: topPanel.limits, feed: FEED_LIMITS, ...liveWidgets.limits },
-  blockers: [$('ctl'), cardEl],
+  blockers: [$('ctl')],
+  overlays: [cardEl],
 });
 const card = mountCard(cardEl, {
   actions: {
@@ -583,6 +584,7 @@ function legendRoom() {
     ? Math.ceil(legendEl.offsetHeight + parseFloat(getComputedStyle(legendEl).bottom) + 16) : 0;
   if (room > 0) setVar(stage, '--legend-room', `${room}px`);
   else stage.style.removeProperty('--legend-room');
+  topPanel.refit();
 }
 widgetLayout.subscribe(() => { legendRoom(); relayout(); });
 legendRoom();

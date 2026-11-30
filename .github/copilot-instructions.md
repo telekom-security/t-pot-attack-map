@@ -87,6 +87,8 @@ The legacy protocol-to-colour table `service_rgb` stays in [DataServer.py](../Da
 - [ui/live-widgets.mjs](../static/ui/live-widgets.mjs): analysis widgets shown on the live map
 - `LIVE_WIDGETS` are `countries` (Top panel), `feed`, `legend` and the `ANALYSIS_WIDGETS`; each analysis widget has a placement `live`, `analysis`, `both` or `hidden`
 - Always on a 16 px grid (`WIDGET_GRID`): position and size snap to whole cells, edges 16 px (28 px at the bottom for the map attribution), new widgets open on free space (`findFreeSpot`, 8 px gap); arrow keys move or resize by one cell, Shift by three
+- Widgets never overlap. Drag and resize (mouse and keys) stop at neighbours and slide along them (`blockedMove`, `blockedResize`). On screen only, widgets placed by hand give way in `YIELD_ORDER` (`shrinkFit`, then a free spot, then `repack` of the analysis widgets); stored bounds stay unchanged. Pass map controls as `blockers` and the card as `overlays`
+- The untouched Top panel drops whole rows (`fit()`, at least `MIN_ROWS`) instead of scrolling; call `topPanel.refit()` when the room below it changes
 - A widget grows only until all of its content shows (e.g. `FEED_LIMITS` 400–992 px in [ui/feed.mjs](../static/ui/feed.mjs), ten Top rows); content adapts to the size (feed rows and columns via container queries, Top bars)
 - Analysis drawer widgets always use the full width and height: reorder and fold only, no resize
 - Free layout only from 768 px up; phone and wall layouts stay fixed. Below 1024 px both tools sit in the "more" menu

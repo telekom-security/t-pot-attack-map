@@ -193,6 +193,9 @@ header has two rows.
 
 Free widget layouts exist only from 768 px up; phone and wall layouts stay fixed.
 
+The untouched Top panel shows whole rows only. When the legend below leaves it less room, it
+drops its last rows (down to three) rather than cut one or scroll its footer away.
+
 Stacking order: map overlays (arcs 2, hives 3, map popups 4) < widget grid overlay 8 <
 panels and widgets 10 < popups on the stage 11 < toast 12 < the widget being dragged 13 <
 band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
@@ -206,6 +209,20 @@ band 20 < drawer and phone sheet 25 < header 30 < menus and popovers 40.
   widget near the right or bottom edge docks to it.
 - **Placement:** a newly shown widget opens on free space with 8 px air to the others and the
   map controls; only when there is none does it take the spot with the least overlap.
+- **No overlap:** widgets never cover each other or the map controls.
+  - Dragged or resized, with the mouse or the arrow keys, a widget stops before its neighbour
+    (8 px air, one cell on the grid) and slides along its edge.
+  - A stored layout, a smaller window or a neighbour that grows or unfolds can make widgets
+    meet. Then the widgets placed by hand give way, in this order: the analysis widgets, the
+    legend, the feed, the Top panel.
+  - A widget that gives way first gets smaller where it is. If that is not enough, it moves to
+    the nearest free place at its size, then at its smallest. If needed, the analysis widgets
+    are laid out again together.
+  - This changes only the screen; the stored sizes come back once there is room. An untouched
+    widget keeps its docked place.
+  - Widgets are not put down under the country card, but they do not move away when it opens.
+  - Only when the stage has no room for everything does the widget that gives way cover as
+    little as it can.
 - **Size follows content:** a widget shows as many rows as fit and stops growing once all of
   its content shows (ten Top rows, twelve sources, ten countries, every family, seven
   honeypots). Charts stretch with it.

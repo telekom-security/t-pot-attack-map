@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  WIDGET_GRID, WIDGET_LAYOUT_KEY, WIDGET_LAYOUT_DEFAULTS, createWidgetLayout, findFreeSpot, loadWidgetLayout,
-  overlapArea, sanitizeWidgetLayout, saveWidgetLayout, snapPosition, snapSize,
+  WIDGET_GRID, WIDGET_LAYOUT_KEY, WIDGET_LAYOUT_DEFAULTS, blockedMove, blockedResize, createWidgetLayout, findFreeSpot,
+  loadWidgetLayout, overlapArea, sanitizeWidgetLayout, saveWidgetLayout, shrinkFit, snapPosition, snapSize,
 } from '../../../static/ui/widget-layout.mjs';
 
 function memory(entries = {}) {
@@ -137,4 +137,48 @@ test('a new widget goes to the nearest free cell, or covers as little as it can'
   const spot = findFreeSpot(size, { x: 64, y: 16 }, full, { width: 1440, height: 600 });
   assert.equal(spot.free, false);
   assert.equal(spot.y, 600 - 28 - 224);
+});
+
+test('a dragged widget stops at a neighbour, slides along its edge and never jumps over it', () => {
+  const extent = { width: 1440, height: 800 };
+  const widget = { x: 16, y: 16, width: 256, height: 160 };
+  const neighbour = [{ x: 400, y: 0, width: 200, height: 400 }];
+  // the right edge stops 8 px short of the neighbour, on the last whole cell
+  assert.deepEqual(blockedMove(widget, { x: 600, y: 16 }, neighbour, extent), { x: 128, y: 16 });
+  // blocked on x, it still follows the pointer down along the neighbour's edge
+  assert.deepEqual(blockedMove(widget, { x: 608, y: 208 }, neighbour, extent), { x: 128, y: 208 });
+  // below the neighbour the way is clear again
+  assert.deepEqual(blockedMove(widget, { x: 608, y: 608 }, neighbour, extent), { x: 608, y: 608 });
+  // a thin neighbour is not tunnelled through by a fast pointer
+  const thin = [{ x: 400, y: 0, width: 40, height: 400 }];
+  assert.deepEqual(blockedMove(widget, { x: 1000, y: 16 }, thin, extent), { x: 128, y: 16 });
+  // a widget that already overlaps may leave, but not go deeper
+  const stuck = { ...widget, x: 300 };
+  assert.deepEqual(blockedMove(stuck, { x: 16, y: 16 }, neighbour, extent), { x: 16, y: 16 });
+  assert.deepEqual(blockedMove(stuck, { x: 500, y: 16 }, neighbour, extent), { x: 300, y: 16 });
+});
+
+test('a resized widget grows up to a neighbour, also when the far margin pushes it back', () => {
+  const extent = { width: 1440, height: 800 };
+  const widget = { x: 16, y: 16, width: 256, height: 160 };
+  const neighbour = [{ x: 400, y: 0, width: 200, height: 400 }];
+  assert.deepEqual(blockedResize(widget, { width: 592, height: 304 }, widget, neighbour, extent), { width: 368, height: 304 });
+  // docked right, a wider widget grows to the left until it meets the neighbour there
+  const docked = { x: 1168, y: 16, width: 256, height: 160 };
+  const left = [{ x: 900, y: 0, width: 100, height: 400 }];
+  assert.deepEqual(blockedResize(docked, { width: 640, height: 160 }, docked, left, extent), { width: 416, height: 160 });
+});
+
+test('an overlapping widget gets smaller where it is, keeping as much of itself as it can', () => {
+  const feed = { x: 16, y: 500, width: 992, height: 240 };
+  const least = { width: 400, height: 96 };
+  const legend = [{ x: 801, y: 420, width: 560, height: 224 }];
+  assert.deepEqual(shrinkFit(feed, least, legend), { ...feed, width: 768 });
+  // a neighbour on the left: the right edge stays
+  const controls = [{ x: 0, y: 480, width: 200, height: 100 }];
+  assert.deepEqual(shrinkFit(feed, least, controls), { ...feed, x: 208, width: 800 });
+  // a neighbour below: the panel gets shorter, not narrower
+  const top = { x: 816, y: 16, width: 448, height: 448 };
+  assert.deepEqual(shrinkFit(top, least, [{ x: 800, y: 310, width: 464, height: 262 }]), { ...top, height: 272 });
+  assert.equal(shrinkFit(feed, { width: 900, height: 240 }, legend), null);
 });

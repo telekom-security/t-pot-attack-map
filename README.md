@@ -102,7 +102,11 @@ Shift by three; saved layouts are snapped when they load. A resized widget shows
 as fit and stops growing once all of its content shows (ten Top rows, twelve sources, ten
 countries, every service family, seven honeypots; the feed at 992 px); charts stretch with it.
 A widget that is shown on the map opens on free space next to the others, and once the Top
-panel is moved or resized the map no longer keeps room for it. Below 1024 px both tools sit in
+panel is moved or resized the map no longer keeps room for it. Widgets never overlap. Dragged
+or resized, a widget stops at its neighbour and slides along its edge. When a stored layout or
+a smaller window would make widgets overlap, the widgets placed by hand get smaller or move
+aside on screen only; their saved sizes come back once there is room. The untouched Top panel
+shows only whole rows above the legend and keeps its footer in view. Below 1024 px both tools sit in
 the "more" menu. Reset restores the default layout. Settings live in LocalStorage
 (`attack-map-settings`) and widget layout is stored separately as `attack-map-widget-layout`;
 settings of the old dashboard are migrated once. The feed backlog for a reload is cached in

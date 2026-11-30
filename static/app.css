@@ -1713,6 +1713,8 @@ button { font: inherit; color: inherit; }
 .widget-customized.widget-active { z-index: 13; }
 .feed.widget-folded.widget-customized { height: auto; overflow: hidden; }
 .family-legend.widget-folded.widget-customized { height: auto; overflow: hidden; }
+/* folded, the untouched legend is just its button (docked right, it stays put), so it takes no room beside it */
+.family-legend.widget-folded:not(.widget-customized) { width: auto; }
 .widget-edit-mode [data-widget-root].widget-customized { outline: 1px dashed var(--magenta); outline-offset: 3px; }
 .widget-move-handle, .widget-resize-handle {
   position: relative;

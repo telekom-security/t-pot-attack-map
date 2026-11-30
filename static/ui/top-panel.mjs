@@ -44,7 +44,7 @@ export function footText(entry, now) {
 /** root: #top-panel. now() is the app's clock. onRow(tab, row, button, event) on a row click;
  *  onHover(tab, row) when the pointer enters a row, onHover(null) when it leaves; folded(state):
  *  whether the panel is folded (the layout may decide when topCollapsed is null).
- *  -> { render(entry), tick(), focusTab(), refold(), tabs() -> { list, tab, names } of the tabs on screen,
+ *  -> { render(entry), tick(), focusTab(), refold(), refit(), tabs() -> { list, tab, names } of the tabs on screen,
  *        limits: { minWidth, maxWidth, height() } of what the ten rows need and can fill once the panel is sized by hand } */
 export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, folded = (s) => s.topCollapsed === true } = {}) {
   const title = root.querySelector('#top-title');
@@ -161,23 +161,32 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     }
   }
 
-  // a panel sized by hand shows the rows that fit and hides the rest, never cuts one
+  // a panel sized by hand shows the rows that fit and hides the rest, never cuts one; an untouched
+  // panel that meets the chips drops its last rows rather than cut one and scroll its footer away
   function fit() {
     const rows = [...rowsEl.querySelectorAll('.rank-row')];
-    if (!root.classList.contains('widget-customized') || root.classList.contains('collapsed')) {
+    const show = (el, on) => {
+      if (!on && el.contains(document.activeElement)) document.activeElement.blur();
+      el.hidden = !on;
+    };
+    if (!root.classList.contains('widget-customized')) {
+      for (const el of rows) el.hidden = false;
+      if (!rowsEl.getClientRects().length) return;
+      for (let i = rows.length - 1; i >= MIN_ROWS && root.scrollHeight > root.clientHeight + 1; i--) show(rows[i], false);
+      return;
+    }
+    if (root.classList.contains('collapsed')) {
       for (const el of rows) el.hidden = false;
       return;
     }
     const room = rowsEl.clientHeight - px(view.getComputedStyle(rowsEl).paddingBottom);
     const shown = Math.max(1, Math.floor(room / ROW_HEIGHT));
-    rows.forEach((el, i) => {
-      const hide = i >= shown;
-      if (hide && el.contains(document.activeElement)) document.activeElement.blur();
-      el.hidden = hide;
-    });
+    rows.forEach((el, i) => show(el, i < shown));
   }
 
   if (typeof view.ResizeObserver === 'function') new view.ResizeObserver(fit).observe(rowsEl);
+  // a taller stage or a lower legend gives an untouched panel room the rows themselves do not see
+  view.addEventListener('resize', fit);
 
   // the head, tabs, footer, the list's padding and the borders: what the rows do not fill
   function chrome() {
@@ -246,6 +255,8 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     },
     /** after a change of screen size: the fold the layout decides for topCollapsed null */
     refold: () => setFolded(folded(store.get())),
+    /** after the room above the legend changed: the rows an untouched panel can show */
+    refit: fit,
     tabs: () => ({ list: [...tabsEl.children].map((b) => b.dataset.tab), tab, names: TABS }),
     limits,
   };

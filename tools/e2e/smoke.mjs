@@ -1275,12 +1275,15 @@ await page.close();
     for (let step = 1; step <= steps; step++) await p22.mouse.move(startX + dx * step / steps, startY + dy * step / steps);
     await p22.mouse.up();
   };
-  // the widget follows the pointer 1:1 however many move events arrive, then lands on the nearest cell
-  const dragFrom = await topCorner();
-  const dragBox = await moveHandle.boundingBox();
-  if (dragBox) await drag(dragBox, -60, 48, 12);
-  const dragTo = await topCorner();
-  const dragExact = !!dragBox && Math.abs(dragTo.x - dragFrom.x + 60) <= 8 && Math.abs(dragTo.y - dragFrom.y - 48) <= 8 &&
+  // the widget follows the pointer 1:1 however many move events arrive, then lands on the nearest cell;
+  // the activity widget has free room to its right and below
+  const activityHandle = p22.locator('[data-widget-root="activity"] .widget-move-handle');
+  const activityCorner = () => stageBox('[data-widget-root="activity"]');
+  const dragFrom = await activityCorner();
+  const dragBox = await activityHandle.boundingBox();
+  if (dragBox) await drag(dragBox, 60, 48, 12);
+  const dragTo = await activityCorner();
+  const dragExact = !!dragBox && Math.abs(dragTo.x - dragFrom.x - 60) <= 8 && Math.abs(dragTo.y - dragFrom.y - 48) <= 8 &&
     onGrid(dragTo.x) && onGrid(dragTo.y);
 
   await p22.click('#btn-layout');
@@ -1358,7 +1361,8 @@ await page.close();
     gearCompact.familiesHidden && gearCompact.widgetControls === 0 && gearCompact.fits &&
     familyOptionsExpanded && attributionExpanded && attributionRestored && persisted.grid === true &&
     !!moved?.bounds?.countries &&
-    persisted.bounds?.feed?.width > 768 && persisted.bounds?.feed?.height >= 320 &&
+    // the legend beside the feed stops its width; its height grows upwards
+    persisted.bounds?.feed?.width === 768 && persisted.bounds?.feed?.height >= 320 &&
     persisted.bounds.feed.width % 16 === 0 && persisted.bounds.feed.height % 16 === 0 && feedDocked &&
     feedRows >= 9 &&
     analysis.count === 6 && analysis.utcBars === 24 && analysis.activityVisible &&
@@ -1376,8 +1380,8 @@ await page.close();
 }
 
 // U23. widgets sized by hand: the map keeps its camera, the content decides how far a widget grows,
-// a new widget opens on free space, no count is cut, the feed drops whole columns, the Top bars grow,
-// and the filters sit in a header pill
+// a new widget opens on free space and stops at its neighbours, no count is cut, the feed drops whole
+// columns, the Top bars grow, and the filters sit in a header pill
 {
   const p23 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors23 = [];
@@ -1412,6 +1416,8 @@ await page.close();
   const topBig = { cam: await camera(), box: await box('#top-panel'), rows: await shownRows('#top-panel') };
   const topPanel = topSmall.cam === topBig.cam && topSmall.rows < 10 && topBig.rows === 10 &&
     topBig.box.height < topSmall.box.height + 600 && topBig.box.height % 16 === 0;
+  // shorter again, so the wide feed below has room
+  await resize('#top-panel .widget-resize-handle', 0, -160);
 
   await p23.click('#btn-layout');
   for (const id of ['sources', 'protocols', 'honeypots']) {
@@ -1419,10 +1425,10 @@ await page.close();
   }
   await p23.keyboard.press('Escape');
   await p23.waitForTimeout(500);
-  const placed = await p23.evaluate(() => {
+  const freeOf = () => p23.evaluate(() => {
     const stage = document.querySelector('.stage').getBoundingClientRect();
     const rect = (el) => el.getBoundingClientRect();
-    const others = ['#feed', '#family-legend', '#ctl', ...['sources', 'protocols', 'honeypots'].map((id) => `[data-widget-root="${id}"]`)]
+    const others = ['#feed', '#family-legend', '#ctl', '#top-panel', ...['sources', 'protocols', 'honeypots'].map((id) => `[data-widget-root="${id}"]`)]
       .map((sel) => document.querySelector(sel)).filter((el) => el && el.getClientRects().length);
     const hits = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     const ids = ['sources', 'protocols', 'honeypots'];
@@ -1432,6 +1438,7 @@ await page.close();
       return { id, free: others.every((o) => o === el || !hits(r, rect(o))), inside: r.left >= stage.left && r.bottom <= stage.bottom };
     });
   });
+  const placed = await freeOf();
   const counts = await p23.evaluate(() => {
     const cells = [...document.querySelectorAll('.live-analysis-widget .live-widget-row:not([hidden]) .live-widget-count, ' +
       '.live-analysis-sources .live-widget-row:not([hidden]) .live-widget-label, ' +
@@ -1441,7 +1448,9 @@ await page.close();
   const sourcesBefore = { box: await box('[data-widget-root="sources"]'), rows: await shownRows('[data-widget-root="sources"]') };
   await resize('[data-widget-root="sources"] .widget-resize-handle', 0, 500);
   const sourcesAfter = { box: await box('[data-widget-root="sources"]'), rows: await shownRows('[data-widget-root="sources"]') };
-  const sourcesGrow = sourcesAfter.rows > sourcesBefore.rows && sourcesAfter.rows <= 12 &&
+  // it grows as far as its content and its neighbours let it
+  const sourcesFree = (await freeOf())[0];
+  const sourcesGrow = sourcesFree.free && sourcesAfter.rows > sourcesBefore.rows && sourcesAfter.rows <= 12 &&
     sourcesAfter.box.height < sourcesBefore.box.height + 500 && sourcesAfter.box.height % 16 === 0;
 
   // the feed stops growing where a whole row shows and drops whole columns when narrowed
@@ -1452,14 +1461,19 @@ await page.close();
     return { width: document.getElementById('feed').getBoundingClientRect().width, over: rows.scrollWidth - rows.clientWidth,
       country: shown('.c'), rep: shown('.rep'), hp: shown('.hp') };
   });
+  // the open legend stops the feed; folded, it leaves the feed room up to where a whole row shows
+  await resize('#feed .widget-resize-handle', 600, 0);
+  const feedBlocked = (await feedCols()).width;
+  await p23.click('#legend-button');
   await resize('#feed .widget-resize-handle', 600, 0);
   const feedWide = await feedCols();
-  // the wide feed may reach under another widget, so it is narrowed from the keyboard (48 px a step)
+  // narrowed from the keyboard (48 px a step)
   await p23.locator('#feed .widget-resize-handle').focus();
   for (let i = 0; i < 10; i++) await p23.keyboard.press('Shift+ArrowLeft');
   await p23.waitForTimeout(300);
   const feedNarrow = await feedCols();
-  const feedFits = feedWide.width === 992 && feedWide.country && feedWide.rep && feedWide.hp && feedWide.over <= 0 &&
+  await p23.click('#legend-button');
+  const feedFits = feedBlocked === 768 && feedWide.width === 992 && feedWide.country && feedWide.rep && feedWide.hp && feedWide.over <= 0 &&
     feedNarrow.width < 614 && feedNarrow.country && !feedNarrow.rep && !feedNarrow.hp && feedNarrow.over <= 0;
 
   // a wider Top panel draws longer share bars, and its footer link stays clear of the resize handle
@@ -1474,8 +1488,14 @@ await page.close();
   });
   const topNarrow = await topBars();
   await resize('#top-panel .widget-resize-handle', 272, 0);
+  const topStopped = (await topBars()).width;
+  // the honeypots widget beside it stops the panel; back in the drawer, it leaves room
+  await p23.click('#btn-layout');
+  await p23.locator('#layout-controls select[name="placement-honeypots"]').selectOption('analysis');
+  await p23.keyboard.press('Escape');
+  await resize('#top-panel .widget-resize-handle', 272, 0);
   const topWide = await topBars();
-  const topGrows = topWide.width === 640 && topWide.width > topNarrow.width &&
+  const topGrows = topStopped < 640 && topWide.width === 640 && topWide.width > topNarrow.width &&
     topWide.bar - topNarrow.bar >= topWide.width - topNarrow.width - 1 && topWide.cut === 0 &&
     topNarrow.linkClear && topWide.linkClear;
   await p23.click('#btn-arrange');
@@ -1505,8 +1525,9 @@ await page.close();
     topPanel && placed.every((w) => w.free && w.inside) && counts.cells > 0 && counts.cut.length === 0 && sourcesGrow &&
     feedCountry >= 100 && feedFits && topGrows && pill.inHeader && pill.closed && pill.count === '1' && pill.expanded === 'false' &&
     pillOpen && pillEscape && onePopover && pillGone && errors23.length === 0,
-    JSON.stringify({ topSmall, topBig, placed, counts, sourcesBefore, sourcesAfter, feedCountry, feedWide, feedNarrow,
-      topNarrow, topWide, pill, pillOpen,
+    JSON.stringify({ topSmall, topBig, placed, counts, sourcesBefore, sourcesAfter, sourcesFree, feedCountry, feedBlocked,
+      feedWide, feedNarrow,
+      topNarrow, topStopped, topWide, pill, pillOpen,
       pillEscape, onePopover, pillGone, errors: errors23.slice(0, 3) }));
   await p23.close();
 }
@@ -1536,6 +1557,125 @@ await page.close();
     [desk, wall].every((b) => b.ticks > 1 && !b.overlap && !b.outside) && errors24.length === 0,
     JSON.stringify({ desk, wall, errors: errors24.slice(0, 2) }));
   await p24.close();
+}
+
+// U25. widgets never overlap: a stored feed too wide beside the open legend shows narrower and comes
+// back when the legend folds, a dragged widget stops at its neighbour, the untouched Top panel shows
+// whole rows above the legend, and a smaller window makes the analysis widgets give way; what is
+// stored stays as it was
+{
+  const ids25 = ['countries', 'feed', 'legend', 'activity', 'sources', 'distribution', 'protocols', 'honeypots', 'hours'];
+  const analysis25 = ['activity', 'sources', 'distribution', 'protocols', 'honeypots', 'hours'];
+  const layout25 = (bounds, placement = {}) => ({ version: 1, grid: true,
+    visible: Object.fromEntries(ids25.map((id) => [id, true])),
+    folded: Object.fromEntries(['feed', 'legend', ...analysis25].map((id) => [id, false])),
+    bounds: { ...Object.fromEntries(ids25.map((id) => [id, null])), ...bounds },
+    placement: Object.fromEntries(analysis25.map((id) => [id, placement[id] ?? 'analysis'])),
+    analysisOrder: analysis25 });
+  const errors25 = [];
+  const open25 = async (viewport, layout) => {
+    const page = await browser.newPage({ viewport });
+    page.on('pageerror', (e) => errors25.push(e.message));
+    if (layout) await page.addInitScript((l) => localStorage.setItem('attack-map-widget-layout', JSON.stringify(l)), layout);
+    await page.goto(BASE + '/', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 });
+    await page.waitForFunction(() => !!window.__ui?.pulse('24h'), null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    return page;
+  };
+  const look = (page) => page.evaluate((ids) => {
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    const els = [...ids.map((id) => [id, document.querySelector(`[data-widget-root="${id}"]`)]), ['ctl', document.getElementById('ctl')]]
+      .filter(([, el]) => el && el.getClientRects().length);
+    const hits = [];
+    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+      const a = els[i][1].getBoundingClientRect();
+      const b = els[j][1].getBoundingClientRect();
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) {
+        hits.push(`${els[i][0]}/${els[j][0]}`);
+      }
+    }
+    const rect = (id) => {
+      const r = document.querySelector(`[data-widget-root="${id}"]`).getBoundingClientRect();
+      return { x: r.left - stage.left, y: r.top - stage.top, width: r.width, height: r.height };
+    };
+    return { hits, rect: Object.fromEntries(els.map(([id]) => [id, id === 'ctl' ? null : rect(id)])),
+      stored: JSON.parse(localStorage.getItem('attack-map-widget-layout') ?? '{}').bounds ?? {} };
+  }, ids25);
+
+  // a feed stored 992 px wide beside the open legend
+  const wide = { x: 16, y: 798, width: 992, height: 240 };
+  const pA = await open25({ width: 1377, height: 1266 }, layout25({ feed: wide }));
+  const aOpen = await look(pA);
+  await pA.click('#legend-button');
+  await pA.waitForTimeout(300);
+  const aFolded = await look(pA);
+  await pA.click('#legend-button');
+  await pA.waitForTimeout(300);
+  const aBack = await look(pA);
+  // dragged up and right, into the legend's way, the feed stops before it
+  await pA.click('#btn-arrange');
+  const handle = await pA.locator('#feed .widget-move-handle').boundingBox();
+  if (handle) {
+    const x = handle.x + handle.width / 2;
+    const y = handle.y + handle.height / 2;
+    await pA.mouse.move(x, y);
+    await pA.mouse.down();
+    for (let i = 1; i <= 10; i++) await pA.mouse.move(x + 600 * i / 10, y - 40 * i / 10);
+    await pA.mouse.up();
+    await pA.waitForTimeout(300);
+  }
+  const aDragged = await look(pA);
+  await pA.close();
+  const storedKept = (m) => JSON.stringify(m.stored.feed) === JSON.stringify(wide);
+  const feedGivesWay = aOpen.hits.length === 0 && aOpen.rect.feed.width === 768 && storedKept(aOpen) &&
+    aFolded.hits.length === 0 && aFolded.rect.feed.width === 992 &&
+    aBack.hits.length === 0 && aBack.rect.feed.width === 768 && storedKept(aBack) &&
+    !!handle && aDragged.hits.length === 0 && aDragged.rect.feed.y < aBack.rect.feed.y &&
+    aDragged.rect.feed.x + aDragged.rect.feed.width <= aDragged.rect.legend.x - 8;
+
+  // the untouched Top panel above the legend at 1280 x 900
+  const pB = await open25({ width: 1280, height: 900 });
+  const topWhole = await pB.evaluate(() => {
+    const top = document.getElementById('top-panel');
+    const box = top.getBoundingClientRect();
+    const rows = [...top.querySelectorAll('.rank-row:not([hidden])')].map((r) => r.getBoundingClientRect());
+    const foot = top.querySelector('.panel-foot').getBoundingClientRect();
+    return { rows: rows.length, inside: rows.every((r) => r.bottom <= box.bottom + 0.5),
+      scroll: top.scrollHeight - top.clientHeight, foot: foot.height > 0 && foot.bottom <= box.bottom + 0.5 };
+  });
+  const bLook = await look(pB);
+  await pB.close();
+  const topFits = topWhole.rows >= 3 && topWhole.rows < 10 && topWhole.inside && topWhole.scroll <= 1 && topWhole.foot &&
+    bLook.hits.length === 0;
+
+  // a layout arranged at 1920 px, seen in a smaller window and then at 1920 px again
+  const arranged = {
+    countries: { x: 1152, y: 16, width: 448, height: 448 }, feed: { x: 16, y: 644, width: 992, height: 208 },
+    sources: { x: 352, y: 16, width: 272, height: 224 }, protocols: { x: 64, y: 256, width: 272, height: 256 },
+    honeypots: { x: 352, y: 256, width: 272, height: 224 },
+  };
+  const pC = await open25({ width: 1920, height: 1080 },
+    layout25(arranged, { sources: 'both', protocols: 'both', honeypots: 'both' }));
+  const smaller = {};
+  for (const [width, height] of [[1440, 900], [1280, 800]]) {
+    await pC.setViewportSize({ width, height });
+    await pC.waitForTimeout(400);
+    smaller[`${width}x${height}`] = (await look(pC)).hits;
+  }
+  await pC.setViewportSize({ width: 1920, height: 1080 });
+  await pC.waitForTimeout(400);
+  const cBack = await look(pC);
+  await pC.close();
+  const same = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.5);
+  const windowGivesWay = Object.values(smaller).every((hits) => hits.length === 0) && cBack.hits.length === 0 &&
+    Object.entries(arranged).every(([id, b]) => same(cBack.rect[id], b) && same(cBack.stored[id], b));
+
+  check('U25. widgets never overlap, and what is stored comes back once there is room',
+    feedGivesWay && topFits && windowGivesWay && errors25.length === 0,
+    JSON.stringify({ aOpen: [aOpen.hits, aOpen.rect.feed], aFolded: [aFolded.hits, aFolded.rect.feed.width],
+      aBack: [aBack.hits, aBack.rect.feed.width], aDragged: [aDragged.hits, aDragged.rect.feed], topWhole, bHits: bLook.hits,
+      smaller, cBack: cBack.hits, errors: errors25.slice(0, 3) }));
 }
 
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
