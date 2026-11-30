@@ -16,8 +16,10 @@ const ONLY_MAX = 3;
 const CHIP_TITLE = 'Click to show or hide · Alt-click or double-click to show only this one';
 const FAMILY_ORDER = new Map(FAMILY_IDS.map((id, index) => [id, index]));
 
+/** Fewest attacks first, so the chips wrap upwards from the most attacked at the bottom right.
+ *  Ties and the order before the first Pulse: the families listed first sit lower. */
 export function ascendingFamilyShares(pulse) {
-  return familyShares(pulse).sort((a, b) => a.count - b.count || FAMILY_ORDER.get(a.id) - FAMILY_ORDER.get(b.id));
+  return familyShares(pulse).sort((a, b) => a.count - b.count || FAMILY_ORDER.get(b.id) - FAMILY_ORDER.get(a.id));
 }
 
 /** The families after a chip click (only: Alt-click or double click). All on again -> null. */
@@ -62,7 +64,9 @@ export function filterTokens(state, names = {}) {
 /** root: #chips. -> { render(pulse) } — the shares of the selected range's Pulse. */
 export function mountChips(root, { store }) {
   const chips = new Map();
-  for (const f of FAMILIES) {
+  const byId = new Map(FAMILIES.map((f) => [f.id, f]));
+  for (const { id } of ascendingFamilyShares(null)) {
+    const f = byId.get(id);
     const pct = h('span', { className: 'pct', text: '\u2013' });
     const chip = h('button', {
       className: 'chip',

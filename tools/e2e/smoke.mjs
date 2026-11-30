@@ -1511,6 +1511,33 @@ await page.close();
   await p23.close();
 }
 
+// U24. the band at 1280 px: the facts go two by two so the curve keeps room for its ticks, on a wall too
+{
+  const p24 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors24 = [];
+  p24.on('pageerror', (e) => errors24.push(e.message));
+  const band = async (path) => {
+    await p24.goto(BASE + path, { waitUntil: 'load' });
+    await p24.waitForFunction(() => document.querySelectorAll('.band-chart .tick').length > 1, null, { timeout: 30000 }).catch(() => {});
+    return p24.evaluate(() => {
+      const chart = document.querySelector('.band-chart').getBoundingClientRect();
+      const ticks = [...document.querySelectorAll('.band-chart .tick')].map((t) => t.getBoundingClientRect())
+        .sort((a, b) => a.left - b.left);
+      return { wall: document.body.classList.contains('wall'), chart: Math.round(chart.width), ticks: ticks.length,
+        overlap: ticks.some((t, i) => i > 0 && t.left < ticks[i - 1].right - 1),
+        outside: ticks.some((t) => t.left < chart.left - 1 || t.right > chart.right + 1),
+        band: Math.round(document.querySelector('.band').getBoundingClientRect().height) };
+    });
+  };
+  const desk = await band('/');
+  const wall = await band('/?kiosk');
+  check('U24. the band curve keeps room at 1280 px, on a wall too',
+    !desk.wall && desk.chart >= 320 && desk.band <= 120 && wall.wall && wall.chart >= 300 && wall.band <= 150 &&
+    [desk, wall].every((b) => b.ticks > 1 && !b.overlap && !b.outside) && errors24.length === 0,
+    JSON.stringify({ desk, wall, errors: errors24.slice(0, 2) }));
+  await p24.close();
+}
+
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null
 {
   const noGl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2'] });

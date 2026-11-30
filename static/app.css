@@ -1300,6 +1300,10 @@ button { font: inherit; color: inherit; }
 
 .wall .big { font-size: 96px; }
 .wall .facts { grid-template-columns: repeat(4, 176px); }
+/* the larger wall facts leave the curve room in one row only on wide screens */
+@media (min-width: 1280px) and (max-width: 1799px) {
+  .wall .facts { grid-template-columns: repeat(2, 176px); }
+}
 .wall .fact { grid-template-rows: 24px 20px; }
 .wall .fact-value { font-size: 22px; line-height: 24px; }
 .wall .fact-label { font-size: 15px; line-height: 20px; }
@@ -1447,6 +1451,13 @@ button { font: inherit; color: inherit; }
   .set-families { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; line-height: 18px; }
 }
 
+/* ---------- small desktops: 1280-1599 px ---------- */
+
+/* four facts in a row would leave the curve a sliver; two by two keep the band's height */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .facts { grid-template-columns: repeat(2, 150px); }
+}
+
 /* ---------- tablet: 768-1279 px (spec 6.8): a narrower Top panel, folded until chosen; three feed rows ---------- */
 
 .more-menu { display: none; }
@@ -1474,6 +1485,12 @@ button { font: inherit; color: inherit; }
   .more-menu { display: block; }
   .band-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "head chart" "big chart" "facts facts"; row-gap: 10px; }
   .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* a wall's larger number and facts need that layout on every tablet */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .wall .band-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "head chart" "big chart" "facts facts"; row-gap: 10px; }
+  .wall .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* ---------- phone: < 768 px (spec 6.8): two header rows, the band without its curve, a bottom sheet ---------- */

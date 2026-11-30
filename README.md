@@ -37,9 +37,9 @@ Colours, type, components, widget rules and map styling are described in
   where every column shows in full; narrower, it drops the reputation first, then honeypot and
   sensor, then the country name (the flag stays). Pause stops the feed and the arcs; the band
   keeps updating.
-- **Service types (bottom right):** a hideable legend and filter in one, ordered from the least
-  frequent service family to the most frequent. A click toggles a family; Alt-click or
-  double-click shows only that one.
+- **Service types (bottom right):** a hideable legend and filter in one; the most frequent
+  service family sits at the bottom right and the shares decrease upwards. A click toggles a
+  family; Alt-click or double-click shows only that one.
 - **Details on click:** the country card (attacks, change, sparkline, services, top sources,
   honeypots, "Only … on the map", "Discover in Kibana") replaces the Top panel. Clicking a
   source dot or a feed row opens the attacker popup with "Only this source", "Kibana" and

@@ -113,7 +113,8 @@ Rules:
 - "Other" arcs are thinner (1.25 px instead of 2 px) and have no glow, so the mapped families
   stand out.
 - The service-type legend lists the least frequent family at the top and the most frequent at
-  the bottom, next to the map's bottom edge.
+  the bottom, next to the map's bottom edge. Before the first numbers arrive, and on a tie, the
+  family listed first (Remote shell) sits lowest.
 - **Adding a protocol:** add its port to `PORT_MAP` in `tpot_catalog.py`, the protocol to one
   family in `_FAMILY_PROTOCOLS` there, the same entry to `FAMILY_BY_PROTOCOL` in
   `static/families.mjs`, and to `tests/fixtures/family_by_protocol.json`. Each protocol belongs
@@ -183,11 +184,12 @@ header has two rows.
 
 | Width | Layout |
 |---|---|
-| ≥ 1280 px | desktop; Top panel open, feed 768 px |
+| ≥ 1600 px | desktop; Top panel open, feed 768 px, the band's four facts in one row |
+| 1280–1599 px | desktop; the band's facts go two by two so the curve keeps its room |
 | 1024–1279 px | tablet; Top panel starts collapsed, feed 512 px |
-| 768–1023 px | tablet; layout tools in the "more" menu |
+| 768–1023 px | tablet; layout tools in the "more" menu, the band's facts under the number |
 | < 768 px | phone; two-row header, bottom sheet (Live, Countries, Sources, More) |
-| wall mode (`f`, `?kiosk`) | big type, `--gutter` 64 px, `--inset` 24 px, no menus |
+| wall mode (`f`, `?kiosk`) | big type, `--gutter` 64 px, `--inset` 24 px, no menus; the band's facts in one row from 1800 px, two by two from 1280 px, under the number on tablets |
 
 Free widget layouts exist only from 768 px up; phone and wall layouts stay fixed.
 

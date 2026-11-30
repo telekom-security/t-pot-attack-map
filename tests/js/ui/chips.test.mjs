@@ -28,7 +28,9 @@ test('service family chips are ordered from fewest attacks to most', () => {
   const rows = ascendingFamilyShares(pulse);
   assert.deepEqual(rows.map((row) => row.count), [...rows.map((row) => row.count)].sort((a, b) => a - b));
   assert.deepEqual(rows.filter((row) => row.count === 0).map((row) => row.id),
-    FAMILY_IDS.filter((id, index) => (index * 7) % 13 === 0));
+    FAMILY_IDS.filter((id, index) => (index * 7) % 13 === 0).reverse());
+  // before the first Pulse the families listed first sit lowest, as they do on a tie
+  assert.deepEqual(ascendingFamilyShares(null).map((row) => row.id), [...FAMILY_IDS].reverse());
 });
 
 test('filter tokens: one for the families, then country, source, port, honeypot, sensor', () => {
