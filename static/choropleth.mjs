@@ -4,7 +4,8 @@
 
 export const CHOROPLETH_RAMP = [[0, '#010E15'], [0.25, '#1C000E'], [0.5, '#38001D'], [0.75, '#55002F'], [1, '#73003F']];
 export const HEAT_COLOR = ['interpolate', ['linear'], ['heatmap-density'],
-  0, 'rgba(103,0,58,0)', 0.3, 'rgba(103,0,58,0.6)', 0.6, '#E20074', 0.85, '#E89BC2', 1, '#ECEFF9'];
+  0, 'rgba(95,55,80,0)', 0.1, 'rgba(95,55,80,0.12)', 0.35, 'rgba(128,73,102,0.48)',
+  0.7, 'rgba(146,85,115,0.75)', 1, '#a26584'];
 export const SELECTED_COLOR = '#E20074';
 
 const ISO2 = /^[A-Z]{2}$/;

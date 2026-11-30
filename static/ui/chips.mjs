@@ -1,18 +1,24 @@
 // static/ui/chips.mjs — the family chips (legend and filter in one, bottom right) and the filter
-// bar over the map ("Showing only [Remote shell ✕] [Show all]"). Filters change only the live
-// layer: arcs, dots, the feed and its rate (spec 6.5).
+// pill in the header, whose panel reads "Showing only [Remote shell ✕] [Show all]". Filters
+// change only the live layer: arcs, dots, the feed and its rate (spec 6.5).
 
 import { FAMILIES, FAMILY_IDS, familyLabel } from '../families.mjs';
 import { filterOf } from './state.mjs';
 import { familyShares } from './pulse-view.mjs';
 import { cap } from './format.mjs';
 import { h, icon, flagImg, clear, setVar } from './dom.mjs';
+import { closeMenus } from './menu.mjs';
 
 export const FILTER_KEYS = Object.freeze(['families', 'country', 'src', 'port', 'honeypot', 'sensor']);
 export const NO_FILTER = Object.freeze(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
 
 const ONLY_MAX = 3;
 const CHIP_TITLE = 'Click to show or hide · Alt-click or double-click to show only this one';
+const FAMILY_ORDER = new Map(FAMILY_IDS.map((id, index) => [id, index]));
+
+export function ascendingFamilyShares(pulse) {
+  return familyShares(pulse).sort((a, b) => a.count - b.count || FAMILY_ORDER.get(a.id) - FAMILY_ORDER.get(b.id));
+}
 
 /** The families after a chip click (only: Alt-click or double click). All on again -> null. */
 export function nextFamilies(current, id, only = false) {
@@ -86,20 +92,56 @@ export function mountChips(root, { store }) {
 
   return {
     render(pulse) {
-      for (const row of familyShares(pulse)) chips.get(row.id).pct.textContent = row.shareText;
+      for (const row of ascendingFamilyShares(pulse)) {
+        const chip = chips.get(row.id);
+        chip.pct.textContent = row.shareText;
+        root.appendChild(chip.chip);
+      }
     },
   };
 }
 
-/** root: #filter-bar. -> { render() -> the tokens shown } */
-export function mountFilterBar(root, { store, names = {} }) {
+/** root: #filter-bar, the panel; menu: #filter-menu, the header item around the pill (button)
+ *  and the panel, shown while a filter is on. -> { render() -> the tokens shown, isOpen(), close(focus) } */
+export function mountFilterBar(root, { store, names = {}, menu, button, doc = document }) {
   const list = h('span', { className: 'tokens' });
+  const count = button.querySelector('.filter-count');
   const showAll = h('button', {
     className: 'mini-button', text: 'Show all', attrs: { type: 'button', title: 'Clear every filter' },
     on: { click: () => store.set({ ...NO_FILTER }) },
   });
   clear(root);
   root.append(h('span', { className: 'lbl', text: 'Showing only' }), list, showAll);
+
+  const isOpen = () => !root.hidden;
+
+  function setOpen(on) {
+    // one header popover at a time
+    if (on) closeMenus();
+    root.hidden = !on;
+    menu.classList.toggle('open', on);
+    button.setAttribute('aria-expanded', String(on));
+  }
+
+  function close(focus = false) {
+    if (!isOpen()) return;
+    const inside = root.contains(doc.activeElement);
+    setOpen(false);
+    if (focus || inside) button.focus();
+  }
+
+  button.addEventListener('click', () => (isOpen() ? close(false) : setOpen(true)));
+  menu.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !isOpen()) return;
+    ev.stopPropagation();
+    close(true);
+  });
+  doc.addEventListener('pointerdown', (ev) => {
+    if (isOpen() && !menu.contains(ev.target)) close(false);
+  });
+  menu.addEventListener('focusout', (ev) => {
+    if (isOpen() && ev.relatedTarget && !menu.contains(ev.relatedTarget)) close(false);
+  });
 
   function token(t) {
     const lead = [];
@@ -117,7 +159,7 @@ export function mountFilterBar(root, { store, names = {} }) {
       on: {
         click() {
           store.set({ [t.key]: null });
-          if (!root.hidden) showAll.focus();
+          if (!menu.hidden && isOpen()) showAll.focus();
         },
       },
     }, lead, h('span', { text: t.label }), icon('close'));
@@ -127,12 +169,19 @@ export function mountFilterBar(root, { store, names = {} }) {
     const tokens = filterTokens(store.get(), names);
     clear(list);
     for (const t of tokens) list.appendChild(token(t));
-    // focus in a bar that hides would be lost, and would keep Space from pausing
-    if (tokens.length === 0 && root.contains(document.activeElement)) document.activeElement.blur();
-    root.hidden = tokens.length === 0;
+    const labels = tokens.map((t) => t.label).join(' \u00B7 ');
+    count.textContent = String(tokens.length);
+    button.title = `Showing only: ${labels}`;
+    button.setAttribute('aria-label', `Filters on: ${labels}`);
+    // focus in a pill that hides would be lost, and would keep Space from pausing
+    if (tokens.length === 0) {
+      if (menu.contains(doc.activeElement)) doc.activeElement.blur();
+      setOpen(false);
+    }
+    menu.hidden = tokens.length === 0;
     return tokens;
   }
 
   render();
-  return { render };
+  return { render, isOpen, close };
 }

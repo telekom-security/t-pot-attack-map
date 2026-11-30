@@ -108,7 +108,9 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(families, [{"id": "shell", "count": 7}, {"id": "web", "count": 3},
                                     {"id": "files", "count": 0}, {"id": "desktop", "count": 0},
                                     {"id": "data", "count": 0}, {"id": "ics", "count": 1},
-                                    {"id": "other", "count": 4}])
+                                    {"id": "mail", "count": 0}, {"id": "network", "count": 0},
+                                    {"id": "vpn", "count": 0}, {"id": "voice", "count": 0},
+                                    {"id": "cloud", "count": 0}, {"id": "other", "count": 4}])
         self.assertEqual(services[0], {"port": 22, "protocol": "SSH", "family": "shell", "count": 5})
         self.assertEqual([s["count"] for s in services], [5, 3, 2, 1])
 

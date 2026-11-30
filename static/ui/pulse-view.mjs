@@ -214,7 +214,7 @@ export function topRows(pulse, tab, limit = 10) {
   return ROWS[tab](pulse).slice(0, n).map((row) => withShare(row, pulse.total));
 }
 
-/** The seven family chips; shares are of the families' own sum, so they add up. */
+/** The family chips; shares are of the families' own sum, so they add up. */
 export function familyShares(pulse) {
   const counts = new Map();
   for (const f of pulse?.families ?? []) {

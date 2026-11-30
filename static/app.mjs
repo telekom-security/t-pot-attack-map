@@ -15,9 +15,9 @@ import { mountBand } from './ui/band.mjs';
 import { createSession } from './ui/session.mjs';
 import { createRate } from './ui/rate.mjs';
 import { openCache } from './ui/cache.mjs';
-import { FEED_ROWS, mountFeed } from './ui/feed.mjs';
+import { FEED_LIMITS, FEED_ROWS, mountFeed } from './ui/feed.mjs';
 import { FILTER_KEYS, mountChips, mountFilterBar } from './ui/chips.mjs';
-import { attackerPopup } from './ui/popup.mjs';
+import { attackerPopup, sensorPopup } from './ui/popup.mjs';
 import { mountTopPanel } from './ui/top-panel.mjs';
 import { countryModel, mountCard, sourceModel } from './ui/card.mjs';
 import { mountDrawer } from './ui/drawer.mjs';
@@ -25,6 +25,9 @@ import { search } from './ui/search.mjs';
 import { mountWall } from './ui/wall.mjs';
 import { mountSheet } from './ui/sheet.mjs';
 import { mountSettings } from './ui/settings-popover.mjs';
+import { createWidgetLayout, mountLiveWidgetLayout } from './ui/widget-layout.mjs';
+import { mountLiveWidgets } from './ui/live-widgets.mjs';
+import { mountWidgetToolbar } from './ui/widget-toolbar.mjs';
 import { createSound, shouldPlay } from './ui/sound.mjs';
 import { discoverUrl } from './ui/kibana.mjs';
 import { icon, setVar } from './ui/dom.mjs';
@@ -123,6 +126,47 @@ function toast(content, ms = TOAST_MS) {
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, ms);
 }
 
+const ATTRIBUTION_KEY = 'attack-map-attribution-expanded';
+function mountAttributionPreference() {
+  const control = stage.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact');
+  const button = control?.querySelector('.maplibregl-ctrl-attrib-button');
+  if (!control || !button || button.dataset.preferenceMounted === 'true') return;
+  button.dataset.preferenceMounted = 'true';
+  let expanded = true;
+  try {
+    if (!storage) throw new Error('Local storage is unavailable.');
+    expanded = storage.getItem(ATTRIBUTION_KEY) !== 'false';
+  } catch (error) {
+    console.warn('[app] map attribution preference could not be read:', error);
+    toast('Map attribution preference could not be read.', 4000);
+  }
+  const sync = () => {
+    expanded = control.classList.contains('maplibregl-compact-show');
+    button.setAttribute('aria-expanded', String(expanded));
+  };
+  control.classList.toggle('maplibregl-compact-show', expanded);
+  sync();
+  button.addEventListener('click', () => {
+    requestAnimationFrame(() => {
+      sync();
+      try {
+        if (!storage) throw new Error('Local storage is unavailable.');
+        storage.setItem(ATTRIBUTION_KEY, String(expanded));
+      } catch (error) {
+        console.warn('[app] map attribution preference could not be saved:', error);
+        toast('Map attribution preference could not be saved.', 4000);
+      }
+    });
+  });
+}
+
+core?.on('ready', mountAttributionPreference);
+
+const widgetLayout = createWidgetLayout(storage, (error) => {
+  console.warn('[app] widget layout:', error);
+  toast(error.message, 4000);
+});
+
 const togglePause = () => store.set({ paused: !store.get().paused });
 
 const feed = mountFeed($('feed'), {
@@ -153,12 +197,12 @@ const names = {
     return null;
   },
 };
-const filterBar = mountFilterBar($('filter-bar'), { store, names });
+const filterBar = mountFilterBar($('filter-bar'), { store, names, menu: $('filter-menu'), button: $('filter-button') });
 
 function renderFilter() {
   const tokens = filterBar.render();
   feed.setTitleSuffix(tokens.map((t) => t.label).join(' \u00B7 '));
-  stage.classList.toggle('has-filter', tokens.length > 0);
+  $('top').classList.toggle('has-filter', tokens.length > 0);
 }
 
 function showFeed() {
@@ -265,6 +309,10 @@ function openSource(ip, opener = null) {
     onClose: phone ? () => closePopup() : null,
   });
   if (!node) return;
+  presentPopup(node, at, ip, opener);
+}
+
+function presentPopup(node, at, ip, opener) {
   if (phone) {
     sheet.showContent(node);
     popup = { ip, handle: null, opener, sheet: true };
@@ -389,6 +437,16 @@ function previewRow(tab, row) {
 }
 
 const topPanel = mountTopPanel(topEl, { store, now, onRow: onTopRow, onHover: previewRow, folded: topFolded });
+const liveWidgets = mountLiveWidgets(stage, {
+  onSource: (ip) => openSource(ip),
+  onCountry: (iso) => store.set({ country: iso }),
+  onService: (family) => store.set({ families: [family] }),
+  onHoneypot: (name) => store.set({ honeypot: name }),
+});
+const liveWidgetLayout = mountLiveWidgetLayout(stage, widgetLayout, {
+  limits: { countries: topPanel.limits, feed: FEED_LIMITS, ...liveWidgets.limits },
+  blockers: [$('ctl'), cardEl],
+});
 const card = mountCard(cardEl, {
   actions: {
     back: (keyboard) => closeCard(keyboard),
@@ -401,7 +459,15 @@ const card = mountCard(cardEl, {
 });
 
 core?.on('country-click', ({ iso, name }) => openCountry(iso, { name }));
-core?.on('sensor-click', ({ name, lngLat }) => showSensor(name, lngLat));
+core?.on('sensor-click', (sensor) => {
+  if (phone && store.get().card) closeCard();
+  const node = sensorPopup(sensor, {
+    only() { closePopup(); showSensor(sensor.name, sensor.lngLat); },
+    close: closePopup,
+  });
+  presentPopup(node, sensor.lngLat, null, sensor.opener);
+  if (phone && sensor.opener) node.querySelector('button').focus();
+});
 
 // ---------- the analysis drawer and the search ----------
 
@@ -453,7 +519,7 @@ function onPick(r, opener = null) {
   }
 }
 
-const drawer = mountDrawer(drawerEl, { store, chips: (el) => mountChips(el, { store }), find, onPick });
+const drawer = mountDrawer(drawerEl, { store, chips: (el) => mountChips(el, { store }), find, onPick, layout: widgetLayout });
 const toggleDrawer = () => (store.get().drawer ? drawer.close() : drawer.open());
 $('btn-drawer').addEventListener('click', toggleDrawer);
 $('top-drawer').addEventListener('click', (ev) => {
@@ -467,6 +533,8 @@ const wall = mountWall({ store, top: topPanel, toast });
 // f and the button: nothing open over the map, and fullscreen if the browser allows it
 function enterWall() {
   header.closeMenus();
+  widgetToolbar.setEditing(false);
+  widgetToolbar.close(false);
   closePopup();
   closeCard();
   if (store.get().drawer) drawer.close();
@@ -476,11 +544,12 @@ const toggleWall = () => (store.get().kiosk ? wall.leave() : enterWall());
 $('btn-wall').addEventListener('click', enterWall);
 
 // The camera keeps clear of the right-hand slot: the drawer (flush right, under the card it may
-// carry), else the card, else the Top panel unless it is folded.
+// carry), else the card, else the Top panel unless it is folded or placed by hand, like any widget.
 function sidePadding() {
   const inset = parseFloat(getComputedStyle(stage).getPropertyValue('--inset')) || 16;
   if (!drawerEl.hidden) return { right: Math.round(drawerEl.getBoundingClientRect().width + inset), bottom: 0 };
-  const slot = !cardEl.hidden ? cardEl : !topEl.hidden && !topFolded(store.get()) ? topEl : null;
+  const inSlot = !topEl.hidden && !topFolded(store.get()) && !topEl.classList.contains('widget-customized');
+  const slot = !cardEl.hidden ? cardEl : inSlot ? topEl : null;
   const width = slot ? slot.getBoundingClientRect().width : 0;
   return { right: width > 0 ? Math.round(width + 2 * inset) : 0, bottom: 0 };
 }
@@ -498,6 +567,8 @@ function sheetPadding() {
 let pad = null;   // the padding last sent, as "right/bottom"
 function relayout(force = false) {
   setVar(drawerEl, '--drawer-top', `${Math.round($('top').getBoundingClientRect().bottom)}px`);
+  // a widget being dragged changes the padding only once it is put down
+  if (stage.classList.contains('widget-dragging')) return;
   const next = phone ? sheetPadding() : sidePadding();
   if (!next) return;
   const key = `${next.right}/${next.bottom}`;
@@ -505,12 +576,23 @@ function relayout(force = false) {
   pad = key;
   core?.setPadding(next);
 }
+// the Top panel and the card in their slot stop above the legend, however many rows its chips take
+const legendEl = $('family-legend');
+function legendRoom() {
+  const room = legendEl.parentNode === stage && !legendEl.classList.contains('widget-customized') && legendEl.getClientRects().length
+    ? Math.ceil(legendEl.offsetHeight + parseFloat(getComputedStyle(legendEl).bottom) + 16) : 0;
+  if (room > 0) setVar(stage, '--legend-room', `${room}px`);
+  else stage.style.removeProperty('--legend-room');
+}
+widgetLayout.subscribe(() => { legendRoom(); relayout(); });
+legendRoom();
 if (typeof ResizeObserver === 'function') {
   const observer = new ResizeObserver(() => relayout());
   observer.observe(topEl);
   observer.observe(cardEl);
   observer.observe(drawerEl);
   observer.observe($('top'));
+  new ResizeObserver(legendRoom).observe(legendEl);
 }
 
 // ---------- tablet and phone ----------
@@ -538,7 +620,7 @@ function movable(el) {
 }
 const moves = [
   [movable($('feed')), sheet.slots.live],
-  [movable($('chips')), sheet.slots.live],
+  [movable($('family-legend')), sheet.slots.live],
   [movable(topEl), sheet.slots.top],
   [movable(cardEl), sheet.slots.content],
   // the band's curve, which holds the fold button, is not shown on a phone
@@ -561,6 +643,7 @@ function applyLayout() {
   if (on && !cardEl.hidden) sheet.showContent(cardEl);
   sheet.refresh();
   topPanel.refold();
+  liveWidgetLayout.refresh();
   relayout(true);
 }
 phoneQuery?.addEventListener?.('change', applyLayout);
@@ -618,7 +701,19 @@ async function clearLocal() {
   toast('Local cache cleared');
 }
 
-const settingsPopover = mountSettings($('settings'), { settings: prefs, sound, onClearCache: clearLocal });
+const settingsPopover = mountSettings($('settings'), {
+  settings: prefs,
+  sound,
+  onClearCache: clearLocal,
+});
+const widgetToolbar = mountWidgetToolbar($('layout-controls'), {
+  layout: widgetLayout,
+  onEditing: (editing) => {
+    liveWidgetLayout.setEditing(editing);
+    drawer.refreshLayout();
+    toast(editing ? 'Arrange widgets: drag Move or Resize · Esc to finish' : 'Layout saved');
+  },
+});
 
 $('btn-sound').addEventListener('click', () => {
   sound.unlock();
@@ -639,7 +734,8 @@ store.subscribe((state, keys) => {
     pushCountries();
     renderChips();
     topPanel.render(pulses.get(state.range));
-    drawer.render(pulseFor(state.range));
+    drawer.render(pulseFor(state.range), pulseFor('24h'));
+    liveWidgets.render(pulseFor(state.range), pulseFor('24h'), state.range);
   }
   if (changed('drawer')) document.body.classList.toggle('drawer-open', state.drawer === true);
   if (changed('card') || changed('range') || changed('drawer')) renderCard();
@@ -649,6 +745,7 @@ store.subscribe((state, keys) => {
   if (changed('view')) syncGlobe(state);
   if (changed('bandFolded') || changed('kiosk')) syncBandFold(state);
   if (changed('kiosk') && state.kiosk === true) settingsPopover.close(false);
+  if (changed('kiosk')) liveWidgetLayout.refresh();
   if (changed('paused')) {
     core?.setPaused(state.paused);
     feed.setPaused(state.paused);
@@ -690,15 +787,21 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault();
     togglePause();
   } else if (action === 'escape') {
-    const { popup: ip, card: c, drawer: open, kiosk } = store.get();
+    const { card: c, drawer: open, kiosk } = store.get();
     const step = escapeStep({
-      menu: header.menuOpen(), settings: settingsPopover.isOpen(), popup: ip !== null, card: c !== null,
+      menu: header.menuOpen() || filterBar.isOpen(), settings: settingsPopover.isOpen(), layout: widgetToolbar.isOpen(),
+      popup: popup !== null, card: c !== null, arrange: widgetToolbar.isEditing(),
       drawer: open === true, wall: kiosk === true,
     });
-    if (step === 'menu') header.closeMenus();
+    if (step === 'menu') {
+      header.closeMenus();
+      filterBar.close(true);
+    }
     else if (step === 'settings') settingsPopover.close(true);
+    else if (step === 'layout') widgetToolbar.close(true);
     else if (step === 'popup') closePopup();
     else if (step === 'card') closeCard(true);
+    else if (step === 'arrange') widgetToolbar.setEditing(false);
     else if (step === 'drawer') drawer.close();
     else if (step === 'wall') wall.leave();
   }
@@ -715,12 +818,19 @@ function onMessage(msg) {
     if (!pulses.put(msg, Date.now())) return;
     if (liveFilter) renderFilter();   // names the Pulse may know now
     if (store.get().card) renderCard();   // a source card reads the 24h Pulse in any range
-    if (msg.range !== store.get().range) return;
+    if (msg.range !== store.get().range) {
+      if (msg.range === '24h') {
+        drawer.render(pulseFor(store.get().range), pulseFor('24h'));
+        liveWidgets.render(pulseFor(store.get().range), pulseFor('24h'), store.get().range);
+      }
+      return;
+    }
     band.render({ fresh: true });
     pushCountries();
     renderChips();
     topPanel.render(pulses.get(msg.range));
-    drawer.render(pulses.get(msg.range).pulse);
+    drawer.render(pulses.get(msg.range).pulse, pulseFor('24h'));
+    liveWidgets.render(pulses.get(msg.range).pulse, pulseFor('24h'), msg.range);
   }
 }
 

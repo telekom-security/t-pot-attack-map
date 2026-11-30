@@ -258,11 +258,9 @@ export class AttackRenderer {
       const srcLng = event.src.lng + worldCopyOffsetLng;
       const dstLngW = dstLng + worldCopyOffsetLng;
 
-      // globe: an endpoint on the far side skips this frame only
-      if (this._occluded(srcLng, event.src.lat) || this._occluded(dstLngW, event.dst.lat)) continue;
-
-      const S = this.map.project([srcLng, event.src.lat]);
-      const D = this.map.project([dstLngW, event.dst.lat]);
+      const route = this._visibleRoute(srcLng, event.src.lat, dstLngW, event.dst.lat);
+      if (!route) continue;
+      const { S, D, sourceVisible, destinationVisible } = route;
       if (!Number.isFinite(S.x) || !Number.isFinite(S.y) ||
           !Number.isFinite(D.x) || !Number.isFinite(D.y)) continue;   // §9.3 degenerate case
 
@@ -272,12 +270,12 @@ export class AttackRenderer {
       const curve = this._curve(S, D, re);
 
       if (re.flash) {
-        if (curve) this._fullTrail(ctx, curve.pts, S, D, color, width, 0.8 * (1 - t / FLASH_MS));
+        if (curve) this._fullTrail(ctx, curve.pts, S, D, color, width, 0.8 * (1 - t / FLASH_MS), !destinationVisible);
         continue;
       }
 
       // source ring: r 0 -> 50, alpha 1 -> 0, over 0-700 ms
-      if (t < TRAVEL_MS) {
+      if (sourceVisible && t < TRAVEL_MS) {
         const p = easeCircleIn(t / TRAVEL_MS);
         this._ring(ctx, S, 50 * p, 1 - p, color);
       }
@@ -306,7 +304,7 @@ export class AttackRenderer {
               break;
             }
           }
-          ctx.strokeStyle = this._gradient(ctx, S, head, color);
+          ctx.strokeStyle = this._gradient(ctx, S, head, color, !destinationVisible && progress >= 0.85);
           ctx.lineWidth = width;
           ctx.globalAlpha = 0.8;
           ctx.stroke();
@@ -327,13 +325,13 @@ export class AttackRenderer {
           // reaches the destination regardless of frame quantisation.
           const fadeP = Math.min(1, (t - TRAVEL_MS) / (LIFETIME_MS - TRAVEL_MS));
           const alpha = 0.8 * (1 - easeCubicInOut(fadeP));
-          if (alpha > 0.01) this._fullTrail(ctx, pts, S, D, color, width, alpha);
+          if (alpha > 0.01) this._fullTrail(ctx, pts, S, D, color, width, alpha, !destinationVisible);
         }
       }
 
       // impact ring at the destination: 700-1400 ms, r 6 -> 50 (the head dot
       // becomes the ring, as in 3.0.1), alpha 1 -> 0
-      if (t >= TRAVEL_MS) {
+      if (destinationVisible && t >= TRAVEL_MS) {
         const p = (t - TRAVEL_MS) / (LIFETIME_MS - TRAVEL_MS);
         this._ring(ctx, D, 6 + 44 * p, 1 - p, color);
       }
@@ -345,6 +343,68 @@ export class AttackRenderer {
     // MapLibre 6.6 keeps the transform under map._camera (pinned in vendor.lock)
     const transform = this.map.transform ?? this.map._camera?.transform;
     return Boolean(transform?.isLocationOccluded?.({ lng, lat }));
+  }
+
+  _visibleRoute(srcLng, srcLat, dstLng, dstLat) {
+    if (!this.globe) {
+      return {
+        S: this.map.project([srcLng, srcLat]),
+        D: this.map.project([dstLng, dstLat]),
+        sourceVisible: true,
+        destinationVisible: true,
+      };
+    }
+
+    const sourceVisible = !this._occluded(srcLng, srcLat);
+    const destinationVisible = !this._occluded(dstLng, dstLat);
+    let start = 0;
+    let end = 1;
+    const at = (t) => ({
+      lng: srcLng + (dstLng - srcLng) * t,
+      lat: srcLat + (dstLat - srcLat) * t,
+    });
+
+    if (sourceVisible && !destinationVisible) {
+      end = this._horizon(srcLng, srcLat, dstLng, dstLat, 0, 1, true);
+    } else if (!sourceVisible && destinationVisible) {
+      start = this._horizon(srcLng, srcLat, dstLng, dstLat, 0, 1, false);
+    } else if (!sourceVisible && !destinationVisible) {
+      const steps = 64;
+      let first = -1;
+      let last = -1;
+      for (let i = 1; i < steps; i++) {
+        const point = at(i / steps);
+        if (!this._occluded(point.lng, point.lat)) {
+          if (first < 0) first = i;
+          last = i;
+        }
+      }
+      if (first < 0) return null;
+      start = this._horizon(srcLng, srcLat, dstLng, dstLat, (first - 1) / steps, first / steps, false);
+      end = this._horizon(srcLng, srcLat, dstLng, dstLat, last / steps, (last + 1) / steps, true);
+    }
+
+    const first = at(start);
+    const last = at(end);
+    return {
+      S: this.map.project([first.lng, first.lat]),
+      D: this.map.project([last.lng, last.lat]),
+      sourceVisible,
+      destinationVisible,
+    };
+  }
+
+  _horizon(srcLng, srcLat, dstLng, dstLat, from, to, visibleAtStart) {
+    let lo = from;
+    let hi = to;
+    for (let i = 0; i < 28; i++) {
+      const mid = (lo + hi) / 2;
+      const lng = srcLng + (dstLng - srcLng) * mid;
+      const lat = srcLat + (dstLat - srcLat) * mid;
+      if ((!this._occluded(lng, lat)) === visibleAtStart) lo = mid;
+      else hi = mid;
+    }
+    return visibleAtStart ? lo : hi;
   }
 
   /** The sampled screen-space arc, or null when the endpoints coincide. */
@@ -386,18 +446,23 @@ export class AttackRenderer {
   }
 
   /** Transparent at the source, full colour at the far end. */
-  _gradient(ctx, from, to, color) {
+  _gradient(ctx, from, to, color, fadeEnd = false) {
     const g = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
     g.addColorStop(0, withAlpha(color, 0));
-    g.addColorStop(1, color);
+    if (fadeEnd) {
+      g.addColorStop(0.78, color);
+      g.addColorStop(1, withAlpha(color, 0));
+    } else {
+      g.addColorStop(1, color);
+    }
     return g;
   }
 
-  _fullTrail(ctx, pts, S, D, color, width, alpha) {
+  _fullTrail(ctx, pts, S, D, color, width, alpha, fadeEnd = false) {
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i <= TRAIL_SAMPLES; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.strokeStyle = this._gradient(ctx, S, D, color);
+    ctx.strokeStyle = this._gradient(ctx, S, D, color, fadeEnd);
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha;
     ctx.stroke();

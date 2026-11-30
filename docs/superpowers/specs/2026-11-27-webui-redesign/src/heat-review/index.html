@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live source density · T-Pot design review</title>
+  <link rel="stylesheet" href="review.css">
+</head>
+<body>
+  <header>
+    <h1>Live source density <small>Design review</small></h1>
+    <fieldset>
+      <legend>Heat treatment</legend>
+      <label><input type="radio" name="treatment" value="original"> Original</label>
+      <label><input type="radio" name="treatment" value="proposal"> Bright glow</label>
+      <label><input type="radio" name="treatment" value="focus" checked> Source focus</label>
+    </fieldset>
+    <output id="summary">Waiting for the demo map…</output>
+  </header>
+  <iframe id="preview" title="Interactive attack map with synthetic events" src="/?layers=heatmap"></iframe>
+  <script type="module" src="review.mjs"></script>
+</body>
+</html>

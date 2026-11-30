@@ -40,7 +40,8 @@ class CatalogTest(unittest.TestCase):
     def test_family_examples(self):
         expected = {22: "shell", 443: "web", 8080: "web", 445: "files", 3389: "desktop",
                     6379: "data", 9200: "data", 1883: "ics", 502: "ics", 2404: "ics",
-                    25: "other", 53: "other", 48721: "other"}
+                    25: "mail", 53: "network", 1080: "vpn", 2375: "cloud", 5060: "voice",
+                    5222: "voice", 6443: "cloud", 48721: "other"}
         for port, family in expected.items():
             self.assertEqual(family_of(port_to_type(port)), family, port)
         self.assertEqual(family_of("ssh"), "shell")

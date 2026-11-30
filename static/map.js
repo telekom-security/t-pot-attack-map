@@ -49,6 +49,7 @@ function warnOnce(tag, message) {
 const CIRCLE_R1 = 2.5; // px radius at zoom 1
 const CIRCLE_R7 = 6;   // px radius at zoom 7
 const HIVE_RIPPLE_MS = 2000; // at most one ripple per hive in this period
+const SOURCE_HIT_RADIUS = 22; // CSS pixels, independent of the visible dot and zoom
 
 // ---------------------------------------------------------------------------
 // Safe globals — installed synchronously, before any await (§13.6, D37, D38)
@@ -76,6 +77,7 @@ var circleAttackData = {};     // key -> aggregated attacker data
 var markersObject = {};        // key -> maplibregl.Marker
 var markerAttackData = {};     // key -> aggregated honeypot data
 const MAX_IPS_PER_DOT = 50;    // the most recently seen IPs a dot remembers for sourceAt
+const MAX_SENSORS_PER_DOT = 50; // sensor filters retain one recent matching event per selectable sensor
 
 // ---------------------------------------------------------------------------
 // Attacker circles — native MapLibre source/layer (D14, D19)
@@ -99,11 +101,26 @@ function attackersFeatureCollection() {
 function dotFamily(key) {
     if (!circlesObject[key]) return null;
     if (!filter || !liveFilter) return circlesObject[key].properties.family;
-    const attacks = circleAttackData[key] ? circleAttackData[key].attacks : [];
+    const data = circleAttackData[key];
+    const attacks = data ? data.attacks : [];
     for (let i = attacks.length - 1; i >= 0; i--) {
         if (liveFilter.matches(attacks[i], filter)) return attacks[i].family;
     }
+    if (filter.sensor !== undefined) {
+        const sensorEvent = data?.sensorAttacks?.get(filter.sensor.toLowerCase());
+        if (sensorEvent && liveFilter.matches(sensorEvent, filter)) return sensorEvent.family;
+    }
     return null;
+}
+
+function rememberSensorAttack(data, attack) {
+    const name = typeof attack?.tpot_hostname === 'string' ? attack.tpot_hostname.trim().slice(0, 64) : '';
+    if (!name) return;
+    const key = name.toLowerCase();
+    const bySensor = data.sensorAttacks ?? (data.sensorAttacks = new Map());
+    bySensor.delete(key);
+    bySensor.set(key, attack);
+    if (bySensor.size > MAX_SENSORS_PER_DOT) bySensor.delete(bySensor.keys().next().value);
 }
 
 function attackersSourceSpec() {
@@ -251,6 +268,7 @@ function addCircle(country, iso_code, src_ip, ip_rep, color, srcLatLng, protocol
             iso_code: iso_code,
             location_key: key,
             attacks: [],
+            sensorAttacks: new Map(),
             firstSeen: new Date(),
             lastSeen: new Date(),
             lastProtocol: protocol,
@@ -387,9 +405,7 @@ function applyChoroplethIntensities() {
         map.setPaintProperty('choropleth', 'fill-opacity', opacityExpr);
         return;
     }
-    // Mixed (default): zoom crossfade to the density heatmap — the country
-    // shading is the world-view story and fades out where the heatmap fades in
-    // (camera expression outside, data expression at the stops).
+    // Mixed: fade out the countries on zoom; the muted source density remains.
     map.setPaintProperty('choropleth', 'fill-opacity',
         ['interpolate', ['linear'], ['zoom'], HEAT_FADE_START, opacityExpr, HEAT_FADE_END, 0]);
 }
@@ -402,8 +418,8 @@ function applyChoroplethIntensities() {
 // GeoLite2's sub-country accuracy cannot honestly support crisp
 // administrative borders (discussed and decided with the maintainer).
 // ---------------------------------------------------------------------------
-const HEAT_FADE_START = 3.5;   // below: choropleth only
-const HEAT_FADE_END = 4.5;     // above: heatmap only
+const HEAT_FADE_START = 3.5;   // country shading starts fading; density stays visible
+const HEAT_FADE_END = 4.5;
 const HEAT_MAX_POINTS = 5000;  // GeoIP coords are city centroids -> bounded set
 const heatHits = new Map();    // "lat,lng" -> {lng, lat, hits, lastSeen}
 let heatFlushTimer = null;
@@ -423,19 +439,16 @@ function heatLayerSpec() {
             // low-volume cities visible next to the busiest coordinate
             // (calibrated in-browser against the seed-42 demo fixture)
             'heatmap-weight': ['interpolate', ['linear'], ['get', 'w'], 0, 0.3, 1, 1],
-            'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 4, 0.9, 7, 1.6],
-            'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 4, 16, 7, 40],
+            'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 0, 1.2, 4, 1.5, 7, 1.8],
+            'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 0, 20, 4, 30, 7, 44],
             'heatmap-color': choro.HEAT_COLOR,
             'heatmap-opacity': heatOpacityForMode()
         }
     };
 }
 
-// heatmap-only mode shows density on every zoom level; mixed fades it in
-// over the crossfade zone (the layer is hidden in the other modes).
 function heatOpacityForMode() {
-    if (shadingMode === 'heatmap') return 0.75;
-    return ['interpolate', ['linear'], ['zoom'], HEAT_FADE_START, 0, HEAT_FADE_END, 0.75];
+    return shadingMode === 'heatmap' ? 0.62 : 0.43;
 }
 
 // Applies the current shading mode to both layers: visibility plus the
@@ -448,6 +461,12 @@ function applyShadingMode() {
     if (map.getLayer('attack-heat')) {
         map.setLayoutProperty('attack-heat', 'visibility', heatVisible() ? 'visible' : 'none');
         map.setPaintProperty('attack-heat', 'heatmap-opacity', heatOpacityForMode());
+    }
+    if (map.getLayer('attackers-layer')) {
+        const focus = heatVisible();
+        map.setPaintProperty('attackers-layer', 'circle-stroke-color', focus ? '#090c12' : ['get', 'color']);
+        map.setPaintProperty('attackers-layer', 'circle-stroke-width', focus ? 1 : 3);
+        map.setPaintProperty('attackers-layer', 'circle-stroke-opacity', focus ? 1 : 0.3);
     }
     applyChoroplethIntensities();
 }
@@ -574,7 +593,7 @@ function loadCountryIdSet() {
 // Honeypot markers — DOM maplibregl.Markers (survive setStyle, §9.6)
 // ---------------------------------------------------------------------------
 function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLatLng) {
-    if (!dstLatLng || !dstLatLng.lat || !dstLatLng.lng) {
+    if (!dstLatLng || !usableLat(dstLatLng.lat) || !usableLng(dstLatLng.lng)) {
         return;
     }
 
@@ -617,9 +636,12 @@ function addMarker(dst_country_name, dst_iso_code, dst_ip, tpot_hostname, dstLat
         .setLngLat([dstLatLng.lng, dstLatLng.lat])
         .addTo(map);
 
-    // the page shows the sensor's card; the map only reports the click
-    element.addEventListener('click', function () {
-        emit('sensor-click', { name: hiveName(tpot_hostname), lngLat: { lng: dstLatLng.lng, lat: dstLatLng.lat } });
+    element.addEventListener('click', function (event) {
+        event.stopPropagation();
+        const data = markerAttackData[key];
+        emit('sensor-click', { name: hiveName(data.hostname), lngLat: { lng: dstLatLng.lng, lat: dstLatLng.lat },
+            country: data.country, iso: data.iso_code, address: data.dst_ip, total: data.totalAttacks,
+            last: data.lastUpdate.getTime(), recent: data.attacks.slice(), opener: event.detail === 0 ? element : null });
     });
 
     markersObject[key] = marker;
@@ -642,9 +664,10 @@ function hexPoints(r) {
 // The sensor name comes from the event stream: textContent and attributes only.
 function createHiveElement(name) {
     const label = hiveName(name);
-    const hive = document.createElement('div');
+    const hive = document.createElement('button');
     hive.className = 'hive';
-    hive.setAttribute('role', 'img');
+    hive.type = 'button';
+    hive.setAttribute('role', 'button'); // keep MapLibre from adding its default img role
     hive.setAttribute('aria-label', `Sensor ${label}`);
 
     const svg = document.createElementNS(SVG_NS, 'svg');
@@ -954,6 +977,7 @@ function renderMapTraffic(msg) {
             iso_code: msg.iso_code,
             location_key: srcKey,
             attacks: [],
+            sensorAttacks: new Map(),
             firstSeen: new Date(),
             lastSeen: new Date(),
             lastProtocol: msg.protocol,
@@ -1017,6 +1041,7 @@ function renderMapTraffic(msg) {
     };
 
     circleAttackData[srcKey].attacks.push(attackData);
+    rememberSensorAttack(circleAttackData[srcKey], attackData);
     circleAttackData[srcKey].lastSeen = new Date();
     circleAttackData[srcKey].ips[msg.src_ip].lastSeen = new Date();
 
@@ -1111,13 +1136,22 @@ function openPopup(lngLat, node, options) {
 function onMapClick(e) {
     const target = e.originalEvent && e.originalEvent.target;
     if (target && typeof target.closest === 'function' && target.closest('.maplibregl-marker, .maplibregl-popup')) return;
-    const dots = map.getLayer('attackers-layer') ? map.queryRenderedFeatures(e.point, { layers: ['attackers-layer'] }) : [];
+    const dots = map.getLayer('attacker-hit') ? map.queryRenderedFeatures(e.point, { layers: ['attacker-hit'] }) : [];
+    let nearest = null, best = Infinity;
     for (const dot of dots) {
         const key = dot.properties.key;
         const ip = circlesObject[key] ? newestIpAt(key) : null;
         if (ip === null) continue;
         const [lng, lat] = circlesObject[key].geometry.coordinates;
-        emit('source-click', { ip: ip, key: key, lngLat: { lng: lng, lat: lat } });
+        const copy = lng + 360 * Math.round((e.lngLat.lng - lng) / 360);
+        const d = map.project([copy, lat]).dist(e.point);
+        if (d < best) {
+            nearest = { ip, key, lngLat: { lng, lat } };
+            best = d;
+        }
+    }
+    if (nearest) {
+        emit('source-click', nearest);
         return;
     }
     const countries = map.getLayer('country-hit') ? map.queryRenderedFeatures(e.point, { layers: ['country-hit'] }) : [];
@@ -1259,6 +1293,8 @@ function firstLabelLayerId() {
 function reAddCustomLayers() {
     if (window.__choropleth) window.__choropleth.readd();   // WP7: countries source + fill layer
     if (!map.getSource('attackers')) map.addSource('attackers', attackersSourceSpec());
+    if (!map.getLayer('attacker-hit')) map.addLayer({ id: 'attacker-hit', type: 'circle', source: 'attackers',
+        paint: { 'circle-radius': SOURCE_HIT_RADIUS, 'circle-opacity': 0 } });
     if (!map.getLayer('attackers-layer')) map.addLayer(attackersLayerSpec());
     if (!map.getLayer('selected-source')) map.addLayer(selectedSourceLayerSpec());   // last: above the dots
     if (map.getSource('attackers')) map.getSource('attackers').setData(attackersFeatureCollection());
@@ -1442,8 +1478,8 @@ async function initMap() {
     map.on('style.load', reAddCustomLayers);
     map.on('click', onMapClick);   // AttackMapCore source-click / country-click
 
-    map.on('mouseenter', 'attackers-layer', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'attackers-layer', () => { map.getCanvas().style.cursor = ''; });
+    map.on('mouseenter', 'attacker-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'attacker-hit', () => { map.getCanvas().style.cursor = ''; });
 
     // Transient animation renderer (WP5)
     renderer = new rendererModule.AttackRenderer();
@@ -1479,7 +1515,7 @@ async function initMap() {
     // Choropleth: id set for unmatched-code logging, the Pulse counts that
     // arrived while the map was still INITIALIZING, and the heat (WP7)
     const countriesLoaded = loadCountryIdSet();
-    applyChoroplethIntensities();
+    applyShadingMode();
     scheduleHeatFlush();
 
     // Drain the startup traffic queue in order (§7.1)

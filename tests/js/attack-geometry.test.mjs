@@ -74,14 +74,15 @@ test('globeFitCamera floors at zoom 0', () => {
   assert.equal(globeFitCamera(10, 10).zoom, 0);
 });
 
-test('spinLongitude turns east at 1.5° per second and wraps into [-180, 180)', () => {
-  assert.equal(spinLongitude(10, 100), 10.15);
-  assert.equal(spinLongitude(179.95, 100), -179.9);
+// The Earth turns west to east, so its surface moves right: the view centre moves west.
+test('spinLongitude moves the centre west at 1.5° per second and wraps into [-180, 180)', () => {
+  assert.equal(spinLongitude(10, 100), 9.85);
+  assert.equal(spinLongitude(-179.95, 100), 179.9);
   assert.equal(spinLongitude(-180, 0), -180);
 });
 
 test('spinLongitude caps a long frame gap (hidden tab) at 100 ms and ignores bad input', () => {
-  assert.equal(spinLongitude(0, 60000), 0.15);
+  assert.equal(spinLongitude(0, 60000), -0.15);
   assert.equal(spinLongitude(5, -50), 5);
   assert.equal(spinLongitude(5, NaN), 5);
   assert.equal(spinLongitude(NaN, 0), 0);

@@ -17,6 +17,33 @@ export function repLabel(rep) {
   return s === '' || s === 'reputation unknown' || s === 'unknown' ? null : s;
 }
 
+/** A snapshot at click time. Only the most recent 50 attacks per location are retained. */
+export function sensorPopup({ name, country, iso, address, total, last, recent }, { only, close }) {
+  const title = text(name) || 'T-Pot';
+  const protocols = new Map();
+  const ips = new Set();
+  for (const hit of recent) {
+    const protocol = text(hit.protocol, 32) || 'Other';
+    protocols.set(protocol, (protocols.get(protocol) ?? 0) + 1);
+    if (hit.src_ip) ips.add(hit.src_ip);
+  }
+  const top = [...protocols].sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([protocol, n]) => `${protocol} (${fmt(n)})`).join(', ');
+  const row = (label, ...value) => [h('dt', { text: label }), h('dd', {}, value)];
+  return h('div', { className: 'panel popup', attrs: { role: 'dialog', 'aria-label': `Sensor ${title}` } },
+    h('div', { className: 'panel-head' }, h('h2', { text: title }),
+      h('button', { className: 'mini-button', attrs: { type: 'button', 'aria-label': 'Close' }, on: { click: close } }, icon('close'))),
+    h('dl', { className: 'kv' },
+      row('Location', flagImg(text(iso, 2).toUpperCase()), text(country) || 'Unknown'),
+      row('Address', text(address) || 'Unknown'),
+      row('Attacks', `${fmt(total)} at this location this session`),
+      row('Last seen', timeOfDay(new Date(last))),
+      row('Recent', `${fmt(ips.size)} unique sources in the last ${fmt(recent.length)} events`),
+      row('Top protocols', top || 'None')),
+    h('div', { className: 'card-actions' },
+      h('button', { className: 'mini-button primary', attrs: { type: 'button' }, on: { click: only } }, icon('filter'), 'Only this sensor')));
+}
+
 /** The three actions of a source. actions = { only(ip), copy(ip) } -> [button | a] */
 export function sourceActions(ip, range, actions = {}) {
   const out = [h('button', {

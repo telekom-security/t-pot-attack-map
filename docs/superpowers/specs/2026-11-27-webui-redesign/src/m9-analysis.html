@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Attack Map · Analysis · Mockup 9</title>
+<link rel="stylesheet" href="assets/mock.css">
+<link rel="stylesheet" href="assets/feedback.css?review=10b">
+</head>
+<body class="app drawer-open review-analysis">
+<div id="header"></div>
+<div id="band"></div>
+<main class="stage">
+  <svg class="world" id="world" aria-hidden="true"></svg>
+  <div id="ctl"></div>
+  <section class="panel feed review-feed" aria-label="Live attacks">
+    <div class="panel-head"><h2>Live attacks</h2><span class="mist num">≈ 287 / min</span><button class="mini-button" type="button">Pause</button></div>
+    <ul class="feed-rows" data-fill="feed" data-opt='{"n":5}' aria-label="Recent attacks"></ul>
+  </section>
+  <p class="attrib" style="right:712px">© OpenStreetMap contributors · Protomaps</p>
+</main>
+
+<aside class="drawer fixed" aria-label="Analysis">
+  <div class="drawer-head">
+    <span class="title">Analysis<span>Last 24 hours</span></span>
+    <button class="mini-button" id="analysis-settings-toggle" type="button" aria-expanded="false" aria-controls="analysis-widget-settings">Customize</button>
+    <a class="mini-button" href="m8-live-core.html" title="Return to the live map" aria-label="Return to the live map">×</a>
+  </div>
+  <aside class="review-widget-panel" id="analysis-widget-settings" hidden aria-labelledby="analysis-widget-settings-title">
+    <div class="review-widget-panel-head">
+      <div><h2 id="analysis-widget-settings-title">Analysis widgets</h2><p>Choose what appears in this view.</p></div>
+      <button class="mini-button" id="close-analysis-settings" type="button" aria-label="Close widget settings">×</button>
+    </div>
+    <fieldset class="review-widget-group analysis-toggles">
+      <legend>Analysis</legend>
+      <label><input type="checkbox" data-widget-toggle="activity" checked><span>Activity over time</span></label>
+      <label><input type="checkbox" data-widget-toggle="sources" checked><span>Top sources · reputation</span></label>
+      <label><input type="checkbox" data-widget-toggle="distribution" checked><span>Attack distribution</span></label>
+      <label><input type="checkbox" data-widget-toggle="protocols" checked><span>Protocol breakdown</span></label>
+      <label><input type="checkbox" data-widget-toggle="honeypots" checked><span>Honeypot performance</span></label>
+      <label><input type="checkbox" data-widget-toggle="hours" checked><span>Threat activity by hour</span></label>
+    </fieldset>
+    <div class="review-widget-panel-foot">
+      <button class="mini-button" id="analysis-grid-toggle" type="button" aria-pressed="false">24 px grid: off</button>
+      <span class="review-save-state" id="analysis-save-state" role="status">Saved on this device</span>
+      <button class="mini-button" id="analysis-reset-layout" type="button">Reset</button>
+    </div>
+  </aside>
+  <div class="searchrow">
+    <div class="search"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"/></svg><span>Find an IP, country, port or honeypot</span><span class="hint"><span class="kbd">/</span></span></div>
+    <div class="chips" data-fill="chips" data-opt='{}' aria-label="Filter by service type"></div>
+  </div>
+  <div class="drawer-body review-analysis-body">
+    <section class="wide" data-widget="activity">
+      <div class="sec-head"><h2>Activity over time</h2><span>30-minute intervals · previous 24 h</span><button class="mini-button analysis-fold-button" type="button" data-fold-widget="activity" aria-label="Fold Activity over time" aria-expanded="true">⌃</button></div>
+      <div class="analysis-plot"><svg id="activity-chart" aria-label="Attack activity over the last 24 hours"></svg></div>
+    </section>
+
+    <section class="wide" data-widget="sources">
+      <div class="sec-head"><h2>Top sources · reputation</h2><a href="#">All in Kibana ↗</a><button class="mini-button analysis-fold-button" type="button" data-fold-widget="sources" aria-label="Fold Top sources" aria-expanded="true">⌃</button></div>
+      <ul class="sources" data-fill="sources" data-opt='{"n":5}' aria-label="Top source IP addresses"></ul>
+    </section>
+
+    <section data-widget="distribution">
+      <div class="sec-head"><h2>Attack distribution</h2><span>24 h</span><button class="mini-button analysis-fold-button" type="button" data-fold-widget="distribution" aria-label="Fold Attack distribution" aria-expanded="true">⌃</button></div>
+      <div class="analysis-donut-row">
+        <div class="donut" role="img" aria-label="Attack distribution by service family"></div>
+        <div class="analysis-donut-labels">
+          <span><i style="--fc:var(--f-shell)"></i>Remote shell <b>47.2%</b></span>
+          <span><i style="--fc:var(--f-web)"></i>Web <b>17.8%</b></span>
+          <span><i style="--fc:var(--f-files)"></i>Files &amp; directory <b>11.3%</b></span>
+          <span><i style="--fc:var(--f-other)"></i>Other <b>2.5%</b></span>
+        </div>
+      </div>
+    </section>
+
+    <section data-widget="protocols">
+      <div class="sec-head"><h2>Protocol breakdown</h2><span>Top services</span><button class="mini-button analysis-fold-button" type="button" data-fold-widget="protocols" aria-label="Fold Protocol breakdown" aria-expanded="true">⌃</button></div>
+      <ul class="rank no-flag" data-fill="services" data-opt='{"n":5}' aria-label="Most frequent protocols"></ul>
+    </section>
+
+    <section class="wide" data-widget="honeypots">
+      <div class="sec-head"><h2>Honeypot performance</h2><span>Peak per 30 min · total</span><button class="mini-button analysis-fold-button" type="button" data-fold-widget="honeypots" aria-label="Fold Honeypot performance" aria-expanded="true">⌃</button></div>
+      <ul class="series" data-fill="honeypots" data-opt='{"n":5}' aria-label="Attacks per honeypot"></ul>
+    </section>
+
+    <section class="wide" data-widget="hours">
+      <div class="sec-head"><h2>Threat activity by hour</h2><span>UTC · all service types</span><button class="mini-button analysis-fold-button" type="button" data-fold-widget="hours" aria-label="Fold Threat activity by hour" aria-expanded="true">⌃</button></div>
+      <div class="hour-grid" role="img" aria-label="Attack intensity for each hour of the day">
+        <i style="--heat:.22" title="00:00 · low"></i><i style="--heat:.28" title="01:00 · low"></i>
+        <i style="--heat:.36" title="02:00 · low"></i><i style="--heat:.44" title="03:00 · moderate"></i>
+        <i style="--heat:.40" title="04:00 · moderate"></i><i style="--heat:.55" title="05:00 · moderate"></i>
+        <i style="--heat:.67" title="06:00 · high"></i><i style="--heat:.74" title="07:00 · high"></i>
+        <i style="--heat:.82" title="08:00 · high"></i><i style="--heat:.91" title="09:00 · high"></i>
+        <i style="--heat:.76" title="10:00 · high"></i><i style="--heat:.65" title="11:00 · moderate"></i>
+        <i style="--heat:.57" title="12:00 · moderate"></i><i style="--heat:.61" title="13:00 · moderate"></i>
+        <i style="--heat:.73" title="14:00 · high"></i><i style="--heat:.88" title="15:00 · high"></i>
+        <i style="--heat:.96" title="16:00 · high"></i><i style="--heat:.84" title="17:00 · high"></i>
+        <i style="--heat:.69" title="18:00 · moderate"></i><i style="--heat:.58" title="19:00 · moderate"></i>
+        <i style="--heat:.49" title="20:00 · moderate"></i><i style="--heat:.42" title="21:00 · moderate"></i>
+        <i style="--heat:.34" title="22:00 · low"></i><i style="--heat:.26" title="23:00 · low"></i>
+      </div>
+      <div class="hour-labels"><span>00</span><span>06</span><span>12</span><span>18</span><span>23 UTC</span></div>
+    </section>
+  </div>
+</aside>
+
+<script src="assets/world.js"></script>
+<script src="assets/mock.js?review=10a"></script>
+<script src="assets/shell.js"></script>
+<script>
+  Mock.sprite();
+  const additions = [
+    { id: "mail", name: "Mail", css: "--f-mail", hex: "#A77CFF", share: 2.4, protos: "SMTP, SMTPS, POP3, IMAP" },
+    { id: "network", name: "Network services", css: "--f-network", hex: "#35C8BC", share: 2.0, protos: "DNS, NTP, SNMP, DHCP, SSDP" },
+    { id: "vpn", name: "VPN & Proxy", css: "--f-vpn", hex: "#FF805A", share: 1.4, protos: "IPsec, PPTP, SOCKS, HTTP proxy" },
+    { id: "voice", name: "Voice & Messaging", css: "--f-voice", hex: "#65B7F0", share: 1.0, protos: "SIP, IRC, XMPP" },
+    { id: "cloud", name: "Containers & Cloud", css: "--f-cloud", hex: "#D8BD55", share: 0.8, protos: "Docker, Kubernetes, cloud APIs" },
+  ];
+  const otherIndex = Mock.FAMILIES.findIndex((family) => family.id === "other");
+  Mock.FAMILIES.splice(otherIndex, 0, ...additions);
+  additions.forEach((family) => { Mock.FAM[family.id] = family; });
+  Mock.FAM.other.share = 2.5;
+
+  document.getElementById("header").outerHTML = Shell.header({ drawer: true });
+  document.getElementById("band").outerHTML = Shell.band();
+  document.getElementById("ctl").innerHTML = Shell.ctl();
+  Mock.fillAll();
+  Mock.band();
+  Mock.world(document.getElementById("world"), { arcs: 52, seed: 7, padRight: 700 });
+  Mock.curve(document.getElementById("activity-chart"), Mock.series(11, 48, 9, 2.2, 2.4, 0.4), Mock.series(12, 48, 8.4, 2, 2, 0.6), { line: 2 });
+
+  const reputations = ["known attacker", "mass scanner", "mass scanner", "known attacker", "bot, crawler"];
+  document.querySelectorAll(".review-feed .feed-rows li").forEach((row, index) => {
+    const badge = document.createElement("span");
+    badge.className = `feed-reputation${index === 0 || index === 3 ? " known" : ""}`;
+    badge.textContent = reputations[index];
+    badge.setAttribute("aria-label", `IP reputation: ${reputations[index]}`);
+    row.insertBefore(badge, row.querySelector(".hp"));
+  });
+
+  const analysisButton = document.querySelector('.tools [title="Analysis (d)"]');
+  analysisButton.outerHTML = `<a class="icon-button" href="m8-live-core.html" title="Analysis is open · return to the live map" aria-label="Analysis is open · return to the live map" aria-current="page">${Mock.icon("drawer")}</a>`;
+
+  const stateKey = "attack-map-mockup-layout-v3";
+  const defaults = {
+    version: 1,
+    visible: { countries: true, feed: true, legend: true, activity: true, sources: true, distribution: true, protocols: true, honeypots: true, hours: true },
+    grid: false,
+    folded: { countries: false, feed: false, activity: false, sources: false, distribution: false, protocols: false, honeypots: false, hours: false },
+    bounds: {},
+    analysisOrder: ["activity", "sources", "distribution", "protocols", "honeypots", "hours"],
+    analysisWide: { activity: true, sources: true, distribution: false, protocols: false, honeypots: true, hours: true },
+    analysisHeights: {},
+  };
+  const saveState = document.getElementById("analysis-save-state");
+  let state = structuredClone(defaults);
+  try {
+    const raw = localStorage.getItem(stateKey);
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (saved?.version !== 1 || typeof saved.visible !== "object" || typeof saved.grid !== "boolean" || typeof saved.folded !== "object" || typeof saved.bounds !== "object") {
+        throw new Error("Unrecognized layout preview data.");
+      }
+      state = {
+        ...defaults,
+        ...saved,
+        visible: { ...defaults.visible, ...saved.visible },
+        folded: { ...defaults.folded, ...saved.folded },
+        analysisWide: { ...defaults.analysisWide, ...saved.analysisWide },
+        analysisHeights: { ...defaults.analysisHeights, ...saved.analysisHeights },
+      };
+    }
+  } catch (error) {
+    saveState.textContent = "Could not load saved layout";
+    saveState.dataset.state = "error";
+    console.error(error);
+  }
+  function persistState() {
+    try {
+      localStorage.setItem(stateKey, JSON.stringify(state));
+      saveState.textContent = "Saved on this device";
+      saveState.dataset.state = "saved";
+    } catch (error) {
+      saveState.textContent = "Could not save layout";
+      saveState.dataset.state = "error";
+      console.error(error);
+    }
+  }
+
+  const drawer = document.querySelector(".drawer");
+  const settingsPanel = document.getElementById("analysis-widget-settings");
+  const settingsButtons = [document.getElementById("analysis-settings-toggle"), document.querySelector('.tools [title="Settings"]')];
+  const analysisWidgets = Array.from(document.querySelectorAll(".review-analysis-body > [data-widget]"));
+  const widgetNames = Object.fromEntries(analysisWidgets.map((widget) => [widget.dataset.widget, widget]));
+  const validWidgetIds = analysisWidgets.map((widget) => widget.dataset.widget);
+
+  function setEditMode(open) {
+    drawer.classList.toggle("widget-edit-mode", open);
+    settingsPanel.hidden = !open;
+    settingsButtons.forEach((button) => button?.setAttribute("aria-expanded", String(open)));
+  }
+  settingsButtons.forEach((button) => {
+    button?.setAttribute("aria-controls", "analysis-widget-settings");
+    button?.setAttribute("aria-expanded", "false");
+    button?.addEventListener("click", () => setEditMode(settingsPanel.hidden));
+  });
+  document.getElementById("close-analysis-settings").addEventListener("click", () => setEditMode(false));
+
+  document.querySelectorAll("[data-widget-toggle]").forEach((input) => {
+    const widget = input.dataset.widgetToggle;
+    input.checked = state.visible[widget] !== false;
+    input.addEventListener("change", () => {
+      state.visible[widget] = input.checked;
+      const element = document.querySelector(`[data-widget="${widget}"]`);
+      if (element) element.hidden = !input.checked;
+      persistState();
+    });
+  });
+  Object.entries(state.visible).forEach(([widget, visible]) => {
+    const element = document.querySelector(`[data-widget="${widget}"]`);
+    if (element) element.hidden = !visible;
+  });
+
+  function applyFold(widget) {
+    const section = widgetNames[widget];
+    if (!section) return;
+    section.classList.toggle("analysis-widget-folded", state.folded[widget] === true);
+    const button = section.querySelector(`[data-fold-widget="${widget}"]`);
+    button.setAttribute("aria-expanded", String(state.folded[widget] !== true));
+    button.setAttribute("aria-label", `${state.folded[widget] ? "Expand" : "Fold"} ${button.dataset.widgetLabel || section.querySelector("h2").textContent}`);
+    button.textContent = state.folded[widget] ? "⌄" : "⌃";
+  }
+  document.querySelectorAll("[data-fold-widget]").forEach((button) => {
+    const widget = button.dataset.foldWidget;
+    button.dataset.widgetLabel = button.closest("section").querySelector("h2").textContent;
+    applyFold(widget);
+    button.addEventListener("click", () => {
+      state.folded[widget] = !state.folded[widget];
+      applyFold(widget);
+      persistState();
+    });
+  });
+
+  const body = document.querySelector(".review-analysis-body");
+  const order = Array.isArray(state.analysisOrder) ? state.analysisOrder.filter((id) => validWidgetIds.includes(id)) : [];
+  [...validWidgetIds.filter((id) => !order.includes(id)), ...order].forEach((id) => body.append(widgetNames[id]));
+  analysisWidgets.forEach((section) => {
+    const id = section.dataset.widget;
+    const head = section.querySelector(".sec-head");
+    const drag = document.createElement("button");
+    drag.className = "analysis-drag-handle";
+    drag.type = "button";
+    drag.textContent = "⠿";
+    drag.setAttribute("aria-label", `Move ${head.querySelector("h2").textContent}`);
+    head.prepend(drag);
+    const resize = document.createElement("button");
+    resize.className = "analysis-resize-handle";
+    resize.type = "button";
+    resize.textContent = "↘";
+    resize.setAttribute("aria-label", `Resize ${head.querySelector("h2").textContent}`);
+    section.append(resize);
+    section.classList.add("analysis-widget-edit");
+    section.classList.toggle("wide", state.analysisWide[id] === true);
+    if (Number.isFinite(state.analysisHeights[id])) section.style.height = `${Math.max(120, Math.min(620, state.analysisHeights[id]))}px`;
+
+    let active = null;
+    function start(event, mode) {
+      if (!drawer.classList.contains("widget-edit-mode")) return;
+      event.preventDefault();
+      active = {
+        mode, id, x: event.clientX, y: event.clientY,
+        height: section.getBoundingClientRect().height,
+        width: section.getBoundingClientRect().width,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    drag.addEventListener("pointerdown", (event) => start(event, "move"));
+    resize.addEventListener("pointerdown", (event) => start(event, "resize"));
+    section.addEventListener("pointermove", (event) => {
+      if (!active) return;
+      const dx = event.clientX - active.x;
+      const dy = event.clientY - active.y;
+      if (active.mode === "move") {
+        const targets = analysisWidgets.filter((candidate) => candidate !== section && !candidate.hidden);
+        const target = targets.find((candidate) => event.clientY < candidate.getBoundingClientRect().top + candidate.offsetHeight / 2);
+        body.insertBefore(section, target || null);
+      } else {
+        section.style.height = `${Math.max(120, Math.min(620, active.height + dy))}px`;
+        const bodyWidth = body.getBoundingClientRect().width;
+        const expanded = active.width + dx > bodyWidth * 0.68;
+        section.classList.toggle("wide", expanded);
+        state.analysisWide[id] = expanded;
+      }
+    });
+    function finish() {
+      if (!active) return;
+      if (active.mode === "move") state.analysisOrder = Array.from(body.querySelectorAll(":scope > [data-widget]"), (widget) => widget.dataset.widget);
+      else state.analysisHeights[id] = Math.round(section.getBoundingClientRect().height);
+      active = null;
+      persistState();
+    }
+    document.addEventListener("pointerup", finish, true);
+    document.addEventListener("pointercancel", finish, true);
+  });
+
+  const gridButton = document.getElementById("analysis-grid-toggle");
+  function applyGrid() {
+    gridButton.setAttribute("aria-pressed", String(state.grid));
+    gridButton.textContent = `24 px grid: ${state.grid ? "on" : "off"}`;
+    drawer.classList.toggle("widget-edit-grid", state.grid);
+  }
+  applyGrid();
+  gridButton.addEventListener("click", () => { state.grid = !state.grid; applyGrid(); persistState(); });
+
+  document.getElementById("analysis-reset-layout").addEventListener("click", () => {
+    state = structuredClone(defaults);
+    analysisWidgets.forEach((section) => {
+      section.hidden = false;
+      section.style.height = "";
+      section.classList.toggle("wide", defaults.analysisWide[section.dataset.widget] === true);
+      section.classList.remove("analysis-widget-folded");
+    });
+    document.querySelectorAll("[data-widget-toggle]").forEach((input) => { input.checked = true; });
+    document.querySelectorAll("[data-fold-widget]").forEach((button) => { state.folded[button.dataset.foldWidget] = false; applyFold(button.dataset.foldWidget); });
+    defaults.analysisOrder.forEach((id) => body.append(widgetNames[id]));
+    applyGrid();
+    persistState();
+  });
+</script>
+</body>
+</html>

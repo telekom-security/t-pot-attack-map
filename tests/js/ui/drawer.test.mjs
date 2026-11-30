@@ -39,3 +39,14 @@ test('without a Pulse the drawer says so instead of showing zeros', () => {
   assert.deepEqual([m.honeypots, m.sources, m.countries, m.services], [[], [], [], []]);
   assert.equal(m.honeypotsTitle, 'Attacks per honeypot');
 });
+
+test('the drawer exposes time slots, all protocol families, and daily UTC-hour bins', () => {
+  const daily = pulse({ slots: Array.from({ length: 48 }, () => 1) });
+  const selected = pulse({ range: '1h', slot: 60, slots: Array.from({ length: 60 }, () => 2) });
+  const m = drawerModel(selected, '1h', daily);
+  assert.equal(m.activity.length, 60);
+  assert.equal(m.families.length, 12);
+  assert.equal(m.hours.length, 24);
+  assert.ok(m.hours.every((row) => row.count === 2));
+  assert.equal(m.hours[0].label, '00:00 UTC');
+});

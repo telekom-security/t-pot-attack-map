@@ -17,6 +17,9 @@
 .hive {
   width: 48px;
   height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
 
@@ -65,7 +68,7 @@
   border: 1px solid #38001D;
   border-radius: 999px;
   padding: 2px 8px;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .reduce-motion .hive-ripple .hive-ring { animation: none; }

@@ -49,8 +49,8 @@ test('space on a control presses the control, not pause', () => {
   assert.equal(keyAction(ev('f', { target: el('button') })), 'wall');
 });
 
-test('escapeStep closes menu, settings, popup, card, drawer, then wall mode', () => {
-  const order = ['menu', 'settings', 'popup', 'card', 'drawer', 'wall'];
+test('escapeStep closes menu, settings, layout, popup, card, arrange, drawer, then wall mode', () => {
+  const order = ['menu', 'settings', 'layout', 'popup', 'card', 'arrange', 'drawer', 'wall'];
   order.forEach((name, i) => {
     const ui = Object.fromEntries(order.map((k, j) => [k, j >= i]));
     assert.equal(escapeStep(ui), name);

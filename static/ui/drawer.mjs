@@ -2,12 +2,13 @@
 // selected range's Pulse in full — attacks per honeypot over time, the top sources, countries and
 // services. drawerModel is pure; mountDrawer draws it and runs the search as a combobox.
 
-import { RANGE_META, topRows } from './pulse-view.mjs';
+import { RANGE_META, familyShares, topRows } from './pulse-view.mjs';
 import { discoverUrl } from './kibana.mjs';
 import { areaPath, dotPath, endPoint, linePath } from './charts.mjs';
 import { cap, fmt } from './format.mjs';
-import { h, icon, flagImg, protoPill, clear } from './dom.mjs';
+import { h, icon, flagImg, protoPill, clear, setVar } from './dom.mjs';
 import { repLabel } from './popup.mjs';
+import { FAMILIES } from '../families.mjs';
 
 const SOURCES_MAX = 12;
 const COLUMN_MAX = 10;
@@ -18,6 +19,19 @@ const KIND_ICON = Object.freeze({ country: null, source: 'target', port: 'filter
 
 const peakOf = (slots) => slots.reduce((max, v) => (v !== null && v > max ? v : max), 0);
 const metaOf = (range) => RANGE_META[range] ?? RANGE_META['24h'];
+const HALF_HOUR_MS = 30 * 60 * 1000;
+
+function utcHours(pulse) {
+  if (!pulse || !Number.isFinite(pulse.at) || pulse.slots.length < 48) return [];
+  const slots = pulse.slots.slice(-48);
+  const end = Math.floor(pulse.at / HALF_HOUR_MS) * HALF_HOUR_MS;
+  const counts = Array(24).fill(0);
+  slots.forEach((value, index) => {
+    const time = end - (slots.length - 1 - index) * HALF_HOUR_MS;
+    counts[new Date(time).getUTCHours()] += value ?? 0;
+  });
+  return counts.map((count, hour) => ({ hour, count, label: `${String(hour).padStart(2, '0')}:00 UTC` }));
+}
 
 /** seconds -> "30 min", "1 h", "2 s" */
 export function slotText(sec) {
@@ -34,7 +48,7 @@ function honeypotsTitle(pulse) {
 }
 
 /** pulse: the selected range's (sanitised) | null -> what the drawer shows */
-export function drawerModel(pulse, range = '24h') {
+export function drawerModel(pulse, range = '24h', dailyPulse = pulse) {
   const m = metaOf(range);
   return {
     range: RANGE_META[range] ? range : '24h',
@@ -56,6 +70,10 @@ export function drawerModel(pulse, range = '24h') {
     services: topRows(pulse, 'services', COLUMN_MAX).map((r) => ({
       port: r.port, protocol: r.protocol, family: r.family, label: r.label, countText: fmt(r.count), shareText: r.shareText,
     })),
+    activity: pulse?.slots ?? [],
+    activitySlotSec: pulse?.slot ?? m.slotSec,
+    families: pulse ? familyShares(pulse) : [],
+    hours: utcHours(dailyPulse),
   };
 }
 
@@ -63,7 +81,7 @@ export function drawerModel(pulse, range = '24h') {
  *  #drawer-chips and #drawer-body). chips(el) mounts the family chips -> { render(pulse) };
  *  find(query) -> search results; onPick(result, opener): opener is the element when picked by
  *  keyboard, else null. -> { open({ focusSearch }), close(), render(pulse), isOpen() } */
-export function mountDrawer(root, { store, chips, find, onPick } = {}) {
+export function mountDrawer(root, { store, chips, find, onPick, layout = null, win = window } = {}) {
   const title = root.querySelector('#drawer-title');
   const rangeEl = root.querySelector('#drawer-range');
   const input = root.querySelector('#search');
@@ -72,6 +90,7 @@ export function mountDrawer(root, { store, chips, find, onPick } = {}) {
   const familyChips = typeof chips === 'function' ? chips(root.querySelector('#drawer-chips')) : null;
 
   let pulse = null;
+  let dailyPulse = null;
   let drawn = null;   // { pulse, range } on screen
   let results = [];
   let active = -1;
@@ -167,6 +186,107 @@ export function mountDrawer(root, { store, chips, find, onPick } = {}) {
 
   const empty = (m, what) => h('p', { className: 'rank-empty', text: m.ready ? `No ${what} in the ${m.name}.` : 'Waiting for the first numbers\u2026' });
 
+  function canAdjustAnalysis() {
+    return (win.matchMedia?.('(min-width: 768px)')?.matches ?? win.innerWidth >= 768)
+      && !document.body.classList.contains('wall');
+  }
+
+  function moveAnalysis(id, offset) {
+    if (!layout) return;
+    const order = [...layout.get().analysisOrder];
+    const index = order.indexOf(id);
+    const target = index + offset;
+    if (index < 0 || target < 0 || target >= order.length) return;
+    [order[index], order[target]] = [order[target], order[index]];
+    layout.setAnalysisOrder(order);
+  }
+
+  // every widget takes the drawer's full width and the height of its content
+  function analysisWidget(id, title, content) {
+    const widget = h('section', {
+      className: 'analysis-widget',
+      attrs: { 'data-analysis-widget': id },
+    });
+    const fold = h('button', {
+      className: 'mini-button analysis-widget-fold',
+      attrs: { type: 'button', 'aria-expanded': 'true', 'aria-label': `Fold ${title}` },
+      on: { click: () => layout?.setFolded(id, !layout.get().folded[id]) },
+    }, icon('up'));
+    const moveUp = h('button', {
+      className: 'mini-button analysis-widget-action',
+      attrs: { type: 'button', 'aria-label': `Move ${title} up`, title: 'Move up' },
+      on: { click: () => moveAnalysis(id, -1) },
+    }, icon('up'));
+    const moveDown = h('button', {
+      className: 'mini-button analysis-widget-action',
+      attrs: { type: 'button', 'aria-label': `Move ${title} down`, title: 'Move down' },
+      on: { click: () => moveAnalysis(id, 1) },
+    }, icon('down'));
+    widget.append(
+      h('div', { className: 'analysis-widget-head' },
+        h('h3', { text: title }),
+        h('div', { className: 'analysis-widget-actions' }, moveUp, moveDown, fold)),
+      h('div', { className: 'analysis-widget-content' }, content));
+    return widget;
+  }
+
+  function applyAnalysisLayout() {
+    if (!layout) return;
+    const widgets = [...body.querySelectorAll('[data-analysis-widget]')];
+    if (!widgets.length) return;
+    const byId = new Map(widgets.map((widget) => [widget.dataset.analysisWidget, widget]));
+    const current = layout.get();
+    for (const id of current.analysisOrder) {
+      const widget = byId.get(id);
+      if (!widget) continue;
+      const content = widget.querySelector('.analysis-widget-content');
+      const fold = widget.querySelector('.analysis-widget-fold');
+      const editing = document.body.classList.contains('widget-edit-mode');
+      widget.hidden = current.placement[id] !== 'analysis' && current.placement[id] !== 'both';
+      content.hidden = current.folded[id] === true;
+      fold.setAttribute('aria-expanded', String(!current.folded[id]));
+      fold.setAttribute('aria-label', `${current.folded[id] ? 'Unfold' : 'Fold'} ${widget.querySelector('h3').textContent}`);
+      fold.querySelector('use')?.setAttribute('href', current.folded[id] ? '#i-down' : '#i-up');
+      for (const control of widget.querySelectorAll('.analysis-widget-action')) control.hidden = !canAdjustAnalysis() || !editing;
+    }
+    body.append(...current.analysisOrder.map((id) => byId.get(id)).filter(Boolean));
+  }
+
+  layout?.subscribe(applyAnalysisLayout);
+  win.addEventListener('resize', applyAnalysisLayout);
+
+  function timeBars(values, label, slotSec, labels = null, emptyText = 'Waiting for the first numbers\u2026') {
+    if (!values.length) return h('p', { className: 'rank-empty', text: emptyText });
+    const peak = Math.max(1, ...values.map((value) => value ?? 0));
+    return h('div', {
+      className: 'time-bars',
+      attrs: { role: 'img', 'aria-label': label },
+    }, values.map((value, index) => {
+      const count = value ?? 0;
+      const bar = h('i', { className: 'time-bar' });
+      setVar(bar, '--bar-height', `${Math.max(1, count / peak * 100)}%`);
+      return h('span', {
+        className: 'time-bar-cell',
+        attrs: { title: `${fmt(count)} attacks · ${labels?.[index] ?? `${slotText(slotSec)} interval · point ${index + 1}`}` },
+      }, bar);
+    }));
+  }
+
+  function protocolList(rows) {
+    if (!rows.length) return h('p', { className: 'rank-empty', text: 'Waiting for the first numbers\u2026' });
+    const peak = Math.max(1, ...rows.map((row) => row.count ?? 0));
+    return h('ul', { className: 'family-bars' }, rows.map((row) => {
+      const family = FAMILIES.find((item) => item.id === row.id);
+      const bar = h('i', { className: 'family-bar' });
+      setVar(bar, '--bar-width', `${Math.max(0, (row.count ?? 0) / peak * 100)}%`);
+      setVar(bar, '--fam', family?.color ?? 'var(--ash)');
+      return h('li', {},
+        h('span', { className: 'family-bar-label', text: row.label }),
+        h('span', { className: 'family-bar-track' }, bar),
+        h('span', { className: 'family-bar-count num', text: fmt(row.count) }));
+    }));
+  }
+
   let sparks = [];   // [svg, slots] of the rows being drawn
   function spark(slots) {
     const svg = h('svg', { ns: 'svg', className: 'series-spark', attrs: { 'aria-hidden': 'true' } },
@@ -240,21 +360,30 @@ export function mountDrawer(root, { store, chips, find, onPick } = {}) {
 
   function draw() {
     const range = store.get().range;
-    if (drawn && drawn.pulse === pulse && drawn.range === range) return;
-    drawn = { pulse, range };
-    const m = drawerModel(pulse, range);
+    if (drawn && drawn.pulse === pulse && drawn.dailyPulse === dailyPulse && drawn.range === range) return;
+    drawn = { pulse, dailyPulse, range };
+    const m = drawerModel(pulse, range, dailyPulse);
     rangeEl.textContent = m.name;
     const focused = body.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const scroll = body.scrollTop;
     sparks = [];
     clear(body);
     body.append(
-      section(m.honeypotsTitle, honeypotList(m)),
-      section(`Top sources, ${m.name}`, sourceList(m)),
-      h('div', { className: 'two' },
+      analysisWidget('activity', `Attack activity · ${m.name}`, timeBars(m.activity, `Attack activity in ${m.name}`, m.activitySlotSec)),
+      analysisWidget('sources', `Top sources · ${m.name}`, sourceList(m)),
+      analysisWidget('distribution', `${m.name} distribution`, h('div', { className: 'two' },
         section('Top countries', rankList(m, m.countries, 'countries')),
-        section('Top services', rankList(m, m.services, 'services'))),
-      h('p', { className: 'foot-note', text: 'Same numbers as the T-Pot landing page.' }));
+        section('Top services', rankList(m, m.services, 'services')))),
+      analysisWidget('protocols', 'Protocol families', protocolList(m.families)),
+      analysisWidget('honeypots', m.honeypotsTitle, honeypotList(m)),
+      analysisWidget('hours', 'Threat activity by hour · UTC', timeBars(
+        m.hours.map((row) => row.count),
+        'Attacks in the last 24 hours, grouped by UTC hour',
+        3600,
+        m.hours.map((row) => row.label),
+        'Hourly breakdown requires a 24-hour Pulse.',
+      )));
+    applyAnalysisLayout();
     drawSparks();
     body.scrollTop = scroll;
     if (focused) body.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
@@ -288,9 +417,11 @@ export function mountDrawer(root, { store, chips, find, onPick } = {}) {
   return {
     open,
     close,
+    refreshLayout: applyAnalysisLayout,
     isOpen: () => store.get().drawer === true,
-    render(next) {
+    render(next, day = next) {
       pulse = next ?? null;
+      dailyPulse = day ?? null;
       familyChips?.render(pulse);
       if (store.get().drawer) draw();
     },

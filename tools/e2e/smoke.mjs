@@ -261,6 +261,28 @@ check('7. selected country', await page.evaluate(() => {
   window.__choropleth.select(null);
   return on && filter() === JSON.stringify(['==', ['get', 'ISO_A2_EH'], '']);
 }));
+const heatModes = await safe(page.evaluate(async () => {
+  const core = window.AttackMapCore, map = window.map, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  core.setGlobe(false);
+  core.setLayers('heatmap');
+  window.__choropleth.clear();
+  window.__choropleth.recordHeat(34.05, -118.25);
+  await wait(1200);
+  map.jumpTo({ center: [-118.25, 34.05], zoom: 5 });
+  await wait(500);
+  const heat = await map.getSource('heat').getData();
+  const heatOnly = map.getLayoutProperty('attack-heat', 'visibility') === 'visible' &&
+    map.getPaintProperty('attack-heat', 'heatmap-opacity') > 0 && heat.features.length > 0;
+  core.setLayers('mixed');
+  const mixed = map.getLayoutProperty('attack-heat', 'visibility') === 'visible' &&
+    map.getPaintProperty('attack-heat', 'heatmap-opacity') > 0 &&
+    map.getPaintProperty('attackers-layer', 'circle-stroke-width') === 1;
+  core.setLayers('countries');
+  const countries = map.getLayoutProperty('attack-heat', 'visibility') === 'none';
+  return { heatOnly, mixed, countries, points: heat.features.length };
+}));
+check('7. heatmap and mixed render density when event points exist',
+  !!heatModes && heatModes.heatOnly && heatModes.mixed && heatModes.countries, JSON.stringify(heatModes));
 
 // 7c. camera: padding, country focus, globe
 // (idle can wait forever while arcs animate, so every wait has a timeout)
@@ -327,10 +349,10 @@ const spin = await safe(page.evaluate(async () => {
   await wait(500);
   const f = map.getCenter().lng;
   core.selectCountry(null);
-  return { east: turned(a, b), spinning, afterInput: turned(c, d), stopped: core.state().spinning, selected: turned(e, f) };
+  return { west: -turned(a, b), spinning, afterInput: turned(c, d), stopped: core.state().spinning, selected: turned(e, f) };
 }));
-check('7d. an idle globe spins east and stops on input or a selection',
-  !!spin && spin.spinning === true && spin.east > 0.5 && spin.east < 4 &&
+check('7d. an idle globe turns like the Earth (centre moves west) and stops on input or a selection',
+  !!spin && spin.spinning === true && spin.west > 0.5 && spin.west < 4 &&
   spin.afterInput === 0 && spin.stopped === false && spin.selected === 0, JSON.stringify(spin));
 
 // 8. full style reload; custom pieces and view state restored; choropleth has intensity
@@ -404,6 +426,12 @@ const bandShows = (range) => page.waitForFunction((r) => {
   const entry = window.__ui.pulse(r);
   return !!entry && document.getElementById('band-total').textContent === window.__fmt(entry.pulse.total);
 }, range, { timeout: 15000 }).then(() => true, () => false);
+// the filters on sit in the panel of the header's filter pill: open it, then clear them all
+async function showAll(p = page) {
+  if (await p.locator('#filter-menu').isHidden()) return;
+  if (await p.locator('#filter-bar').isHidden()) await p.click('#filter-button', { timeout: 5000 }).catch(() => {});
+  await p.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+}
 {
   const brand = await page.evaluate(() => document.querySelector('.brand a')?.getAttribute('href'));
   await page.click('#range-menu .menu-button');
@@ -475,7 +503,7 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
     const rows = document.querySelectorAll('#feed-rows > *');
     const ip = rows[0]?.querySelector('.ip')?.textContent ?? '';
     const rate = document.getElementById('feed-rate')?.textContent ?? '';
-    return rows.length >= 1 && rows.length <= 6 && /^[0-9a-f:.]+$/i.test(ip) && /^≈ \d/.test(rate)
+    return rows.length >= 1 && rows.length <= 50 && /^[0-9a-f:.]+$/i.test(ip) && /^≈ \d/.test(rate)
       ? { rows: rows.length, ip, rate } : false;
   }, null, { timeout: 10000 }).then((handle) => handle.jsonValue(), () => null);
   check('U7. the feed fills', !!feed, JSON.stringify(feed));
@@ -483,7 +511,7 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
 {
   const evil = {
     ...frames.traffic, honeypot: '<img src=x onerror=alert(1)>', country: '<b>x</b>',
-    tpot_hostname: '"><svg onload=1>', iso_code: '../../x',
+    tpot_hostname: '"><svg onload=1>', iso_code: '../../x', ip_rep: 'Known Attacker',
   };
   const cspBefore = await page.evaluate(() => window.__cspViolations.length);
   const errorsBefore = pageErrors.length;
@@ -495,6 +523,7 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
       bold: document.querySelectorAll('#feed-rows b').length,
       imgs: document.querySelectorAll('#feed-rows img:not(.flag)').length,
       svgs: document.querySelectorAll('#feed-rows svg:not(.i)').length,
+      reputation: first?.querySelector('.rep')?.textContent ?? null,
       flag: first?.querySelector('img.flag')?.getAttribute('src') ?? '',
     };
   }, evil));
@@ -502,36 +531,70 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
   const csp = (await page.evaluate(() => window.__cspViolations.length)) - cspBefore;
   check('U8. wire strings stay text',
     !!frames.traffic && !!row && row.text.includes('<img src=x onerror=alert(1)>') && row.text.includes('"><svg onload=1>') &&
-    row.bold === 0 && row.imgs === 0 && row.svgs === 0 && row.flag.endsWith('/XX.svg') &&
+    row.bold === 0 && row.imgs === 0 && row.svgs === 0 && row.reputation === 'known attacker' && row.flag.endsWith('/XX.svg') &&
     csp === 0 && pageErrors.length === errorsBefore,
     JSON.stringify({ traffic: !!frames.traffic, row, csp, errors: pageErrors.slice(errorsBefore) }));
+}
+{
+  const sensorDot = await safe(page.evaluate(async (base) => {
+    const core = window.AttackMapCore, map = window.map, key = '-60.25,-150.75';
+    const event = (sensor, i) => ({
+      ...base, src_ip: `198.51.100.${i + 1}`, src_lat: -60.25, src_long: -150.75,
+      dst_lat: 35.25, dst_long: 12.5, protocol: sensor === 'sensor-alpha' ? 'SSH' : 'HTTP',
+      dst_port: sensor === 'sensor-alpha' ? 22 : 80, family: sensor === 'sensor-alpha' ? 'shell' : 'web',
+      tpot_hostname: sensor,
+    });
+    core.clear();
+    core.setFilter(null);
+    core.traffic(event('sensor-alpha', 1));
+    for (let i = 0; i < 50; i++) core.traffic(event('sensor-beta', i + 2));
+    core.setFilter({ sensor: 'SENSOR-ALPHA' });
+    const data = await map.getSource('attackers').getData();
+    const feature = data.features.find((f) => f.properties.key === key);
+    const history = window.circleAttackData[key];
+    core.setFilter(null);
+    return {
+      visible: !!feature,
+      family: feature?.properties.family ?? null,
+      boundedRecent: history?.attacks.length === 50,
+      indexedSensors: history?.sensorAttacks.size ?? 0,
+    };
+  }, frames.traffic));
+  check('U8a. a selectable sensor stays on the map after older events leave the recent window',
+    !!sensorDot && sensorDot.visible && sensorDot.family === 'shell' &&
+    sensorDot.boundedRecent && sensorDot.indexedSensors === 2, JSON.stringify(sensorDot));
 }
 {
   await page.evaluate(() => { window.__rowsBefore = new Set(document.querySelectorAll('#feed-rows > *')); });
   await page.click('#chips .chip[data-family="shell"]', { modifiers: ['Alt'], timeout: 5000 }).catch(() => {});
   const set = await page.evaluate(() => {
     const bar = document.getElementById('filter-bar');
+    const pill = document.getElementById('filter-menu');
     return {
       families: window.AttackMapCore.state().filter?.families ?? null,
       search: location.search,
-      bar: bar.hidden ? '' : bar.textContent,
+      bar: pill.hidden ? '' : bar.textContent,
+      pill: !pill.hidden && document.getElementById('filter-button').textContent.includes('1') &&
+        document.getElementById('top').classList.contains('has-filter'),
       title: document.getElementById('feed-title').textContent,
-      pressed: [...document.querySelectorAll('#chips .chip')].map((c) => c.getAttribute('aria-pressed')).join(''),
+      pressed: Object.fromEntries([...document.querySelectorAll('#chips .chip')].map((c) =>
+        [c.dataset.family, c.getAttribute('aria-pressed') === 'true'])),
     };
   });
   await page.waitForTimeout(3000);
   const added = await page.evaluate(() => [...document.querySelectorAll('#feed-rows > *')]
     .filter((r) => !window.__rowsBefore.has(r)).map((r) => r.dataset.family));
   const total = await bandShows('24h');
-  await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+  await showAll();
   const cleared = await page.evaluate(() => ({
     filter: window.AttackMapCore.state().filter,
     search: location.search,
-    hidden: document.getElementById('filter-bar').hidden,
+    hidden: document.getElementById('filter-menu').hidden && !document.getElementById('top').classList.contains('has-filter'),
   }));
   check('U9. a family filter changes the live layer only',
-    JSON.stringify(set.families) === '["shell"]' && set.search === '?only=shell' && set.bar.includes('Remote shell') &&
-    set.title.includes('Remote shell') && set.pressed === 'truefalsefalsefalsefalsefalsefalse' &&
+    JSON.stringify(set.families) === '["shell"]' && set.search === '?only=shell' && set.bar.includes('Remote shell') && set.pill &&
+    set.title.includes('Remote shell') && set.pressed.shell === true &&
+    Object.entries(set.pressed).every(([id, pressed]) => id === 'shell' ? pressed : !pressed) &&
     added.length > 0 && added.every((f) => f === 'shell') && total &&
     cleared.filter === null && cleared.search === '' && cleared.hidden,
     JSON.stringify({ set, added, total, cleared }));
@@ -588,7 +651,7 @@ check('U3. the landing fonts load', await safe(page.evaluate(async () => {
       source: window.AttackMapCore.state().source,
       state: window.__ui.state().popup,
     }));
-    await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+    await showAll();
     after = await page.evaluate(() => location.search);
   }
   check('U11. a feed row opens the attacker popup',
@@ -689,7 +752,7 @@ check('U14. the camera keeps clear of the panel',
   await clickGermany();
   await page.click('#card button:has-text("Only Germany on the map")', { timeout: 5000 }).catch(() => {});
   const search = await page.evaluate(() => location.search);
-  await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+  await showAll();
   const after = await page.evaluate(() => location.search);
   await page.keyboard.press('Escape');
   const closed = await shown();
@@ -751,10 +814,10 @@ check('U14. the camera keeps clear of the panel',
       port: Number(row.dataset.key),
       search: location.search,
       filter: window.AttackMapCore.state().filter?.port ?? null,
-      bar: bar.hidden ? null : bar.textContent,
+      bar: document.getElementById('filter-menu').hidden ? null : bar.textContent,
     };
   }));
-  await page.click('#filter-bar button:has-text("Show all")', { timeout: 5000 }).catch(() => {});
+  await showAll();
   const after = await page.evaluate(() => {
     document.querySelector('#top-tabs [data-tab="countries"]')?.click();
     document.activeElement?.blur();
@@ -1006,7 +1069,7 @@ await page.close();
     scroll: document.documentElement.scrollWidth,
   })));
   check('U20. tablet: the Top panel starts folded, the feed shows 3 rows',
-    !!tablet && tablet.folded && tablet.width === 360 && tablet.rows === 3 && tablet.scroll <= 1024, JSON.stringify(tablet));
+    !!tablet && tablet.folded && tablet.width === 368 && tablet.rows === 3 && tablet.scroll <= 1024, JSON.stringify(tablet));
   await t20.close();
 }
 
@@ -1033,7 +1096,7 @@ await page.close();
   })));
   await safe(p21.click('#set-sound', { timeout: 5000 }));
   await safe(p21.check('#settings input[name="set-for"][value="some"]', { timeout: 5000 }));
-  for (const id of ['shell', 'web', 'files', 'desktop', 'data', 'other']) {
+  for (const id of ['shell', 'web', 'files', 'desktop', 'data', 'mail', 'network', 'vpn', 'voice', 'cloud', 'other']) {
     await safe(p21.uncheck(`#settings input[name="set-family"][value="${id}"]`, { timeout: 5000 }));
   }
   await safe(p21.check('#settings input[name="set-family"][value="ics"]', { timeout: 5000 }));
@@ -1072,6 +1135,380 @@ await page.close();
     !!closed && !closed.shown && closed.focus === 'btn-settings' && closed.expanded === 'false' && errors21.length === 0,
     JSON.stringify({ opened, motion, sound, played, filled, cleared, closed, errors: errors21.slice(0, 2) }));
   await p21.close();
+}
+
+// 10. second context without WebGL2: failure panel, data channel alive, window.map null
+// Map picking: two overlapping hit areas, an off-dot click and the sensor label.
+{
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await p.routeWebSocket(/\/websocket$/, () => {});
+  await p.goto(BASE + '/?layers=heatmap');
+  await p.waitForFunction(() => window.AttackMapCore?.state().lifecycle === 'READY' || window.map?.loaded?.());
+  const pos = await p.evaluate(() => {
+    const m = window.map;
+    m.jumpTo({ center: [-140, 10], zoom: 4 });
+    const event = { type: 'Traffic', src_lat: 10, src_long: -140, src_ip: '198.51.100.11',
+      protocol: 'SSH', dst_port: 22, dst_lat: 12, dst_long: -143, tpot_hostname: 'demo-hive',
+      dst_country_name: 'Test country', dst_iso_code: 'XX', dst_ip: '192.0.2.10' };
+    window.__ui.dispatch(event);
+    window.__ui.dispatch({ ...event, src_long: -139.1, src_ip: '198.51.100.12' });
+    const r = m.getCanvas().getBoundingClientRect(), pt = m.project([-140, 10]);
+    return { x: r.x + pt.x, y: r.y + pt.y };
+  });
+  await p.waitForFunction(() => window.map.queryRenderedFeatures(window.map.project([-140, 10]), { layers: ['attacker-hit'] }).length > 0);
+  for (const [dx, dy, ip] of [[0, 20, '198.51.100.11'], [14, 0, '198.51.100.12']]) {
+    await p.mouse.click(pos.x + dx, pos.y + dy);
+    const got = await p.locator('.am-popup .ip-big').textContent({ timeout: 5000 });
+    check('near-dot click picks the nearest visible source', got === ip, got);
+    await p.keyboard.press('Escape');
+  }
+  await p.locator('.hive-label').click();
+  const sensor = p.getByRole('dialog', { name: 'Sensor demo-hive' });
+  const details = await sensor.textContent();
+  check('sensor label inspects location without filtering', details.includes('192.0.2.10') &&
+    details.includes('Test country') && details.includes('2 unique sources') && details.includes('SSH (2)') &&
+    !(await p.evaluate(() => window.__ui.state().sensor)));
+  await p.keyboard.press('Escape');
+  await p.locator('.hive').focus();
+  await p.keyboard.press('Enter');
+  await sensor.getByRole('button', { name: 'Only this sensor' }).click();
+  check('sensor filter is explicit', (await p.evaluate(() => window.__ui.state().sensor)) === 'demo-hive');
+  await p.close();
+}
+
+// U22. desktop widget layout: placement, persistence, grid snapping, move/resize and analysis controls
+{
+  const p22 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors22 = [];
+  p22.on('pageerror', (e) => errors22.push(e.message));
+  await p22.goto(BASE + '/', { waitUntil: 'load' });
+  await p22.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 });
+  await p22.waitForFunction(() => !!window.__ui?.pulse('24h'), null, { timeout: 30000 });
+  await p22.click('#btn-settings');
+  const gearCompact = await p22.evaluate(() => ({
+    familiesHidden: getComputedStyle(document.querySelector('#settings .set-families')).display === 'none',
+    widgetControls: document.querySelectorAll('#settings input[name="set-widget"]').length,
+    fits: document.getElementById('settings').scrollHeight <= document.getElementById('settings').clientHeight,
+  }));
+  await p22.locator('#settings input[name="set-for"][value="some"]').check();
+  const familyOptionsExpanded = await p22.evaluate(() =>
+    getComputedStyle(document.querySelector('#settings .set-families')).display !== 'none');
+  await p22.click('#btn-settings');
+
+  const attributionExpanded = await p22.locator('.maplibregl-ctrl-attrib').evaluate((el) =>
+    el.classList.contains('maplibregl-compact-show'));
+  await p22.locator('.maplibregl-ctrl-attrib-button').click();
+  await p22.waitForFunction(() => localStorage.getItem('attack-map-attribution-expanded') === 'false');
+  await p22.reload({ waitUntil: 'load' });
+  await p22.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 });
+  const attributionRestored = await p22.locator('.maplibregl-ctrl-attrib').evaluate((el) =>
+    !el.classList.contains('maplibregl-compact-show'));
+
+  const headerOrdered = await p22.evaluate(() => {
+    const [arrange, customize, sound] = ['btn-arrange', 'btn-layout', 'btn-sound'].map((id) => document.getElementById(id));
+    const right = (el) => el.getBoundingClientRect().right;
+    const left = (el) => el.getBoundingClientRect().left;
+    return [arrange, customize, sound].every((el) => el?.closest('#top') && el.getClientRects().length > 0) &&
+      right(arrange) <= left(customize) && right(customize) <= left(sound);
+  });
+  await p22.click('#btn-layout');
+  const popoverPlaced = await p22.evaluate(() => {
+    const pop = document.getElementById('layout-controls');
+    const box = pop.getBoundingClientRect();
+    const button = document.getElementById('btn-layout').getBoundingClientRect();
+    return !pop.hidden && box.top >= button.bottom && box.right <= innerWidth && box.bottom <= innerHeight &&
+      document.getElementById('btn-layout').getAttribute('aria-expanded') === 'true';
+  });
+  const coreWidgetCount = await p22.locator('#layout-controls input[name="live-widget"]').count();
+  const placementCount = await p22.locator('#layout-controls select.layout-placement').count();
+  const feedToggle = p22.locator('#layout-controls input[name="live-widget"][value="feed"]');
+  await feedToggle.uncheck();
+  const hidden = await p22.evaluate(() => document.getElementById('feed').classList.contains('widget-hidden'));
+  await feedToggle.check();
+  await p22.locator('#layout-controls select[name="placement-activity"]').selectOption('both');
+  const liveActivityVisible = await p22.evaluate(() => !document.querySelector('[data-widget-root="activity"]').classList.contains('widget-hidden'));
+  const stageBox = (selector) => p22.evaluate((sel) => {
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    const r = document.querySelector(sel).getBoundingClientRect();
+    return { x: r.left - stage.left, y: r.top - stage.top, width: r.width, height: r.height,
+      right: stage.right - r.right, bottom: stage.bottom - r.bottom };
+  }, selector);
+  // the untouched widgets open in whole 16 px cells, docked with the 16 px margin (28 px at the bottom)
+  const onGrid = (v) => Math.abs(v - Math.round(v / 16) * 16) < 0.5;
+  const defaults = {
+    top: await stageBox('#top-panel'),
+    feed: await stageBox('#feed'),
+    activity: await stageBox('[data-widget-root="activity"]'),
+  };
+  const defaultsOnGrid = Object.values(defaults).every((b) => onGrid(b.width) && onGrid(b.height)) &&
+    onGrid(defaults.activity.x) && onGrid(defaults.activity.y) &&
+    Math.abs(defaults.top.right - 16) < 0.5 && Math.abs(defaults.feed.bottom - 28) < 0.5;
+  // the keyboard focus ring of a placement select must clear the next row's select
+  await p22.locator('#layout-controls select.layout-placement').first().focus();
+  await p22.keyboard.press('Tab');
+  const focusRing = await p22.evaluate(() => {
+    const el = document.activeElement;
+    const next = el?.closest('.layout-placement-row')?.nextElementSibling?.querySelector('select');
+    const style = getComputedStyle(el);
+    return {
+      placement: !!el?.matches('.layout-placement:focus-visible'),
+      zIndex: style.zIndex,
+      reach: parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+      gap: next ? next.getBoundingClientRect().top - el.getBoundingClientRect().bottom : -1,
+    };
+  });
+  const focusRingClear = focusRing.placement && focusRing.zIndex === '1' && focusRing.gap >= focusRing.reach;
+
+  await p22.click('#btn-arrange');
+  const arrangeOn = await p22.evaluate(() => document.getElementById('btn-arrange').getAttribute('aria-pressed') === 'true' &&
+    document.getElementById('layout-controls').hidden);
+  const moveHandle = p22.locator('#top-panel .widget-move-handle');
+  await moveHandle.waitFor({ state: 'visible', timeout: 5000 });
+  const gridShown = await p22.evaluate(() => !document.getElementById('layout-grid') &&
+    document.querySelector('.stage').classList.contains('widget-grid-active'));
+  const topCorner = () => stageBox('#top-panel');
+  const drag = async (box, dx, dy, steps) => {
+    const startX = box.x + box.width / 2;
+    const startY = box.y + box.height / 2;
+    await p22.mouse.move(startX, startY);
+    await p22.mouse.down();
+    for (let step = 1; step <= steps; step++) await p22.mouse.move(startX + dx * step / steps, startY + dy * step / steps);
+    await p22.mouse.up();
+  };
+  // the widget follows the pointer 1:1 however many move events arrive, then lands on the nearest cell
+  const dragFrom = await topCorner();
+  const dragBox = await moveHandle.boundingBox();
+  if (dragBox) await drag(dragBox, -60, 48, 12);
+  const dragTo = await topCorner();
+  const dragExact = !!dragBox && Math.abs(dragTo.x - dragFrom.x + 60) <= 8 && Math.abs(dragTo.y - dragFrom.y - 48) <= 8 &&
+    onGrid(dragTo.x) && onGrid(dragTo.y);
+
+  await p22.click('#btn-layout');
+  await p22.keyboard.press('Escape');
+  const escClosesPopoverOnly = await p22.evaluate(() => document.getElementById('layout-controls').hidden &&
+    document.getElementById('btn-arrange').getAttribute('aria-pressed') === 'true');
+  const beforeMove = (await topCorner()).x;
+  const moveBox = await moveHandle.boundingBox();
+  if (moveBox) await drag(moveBox, -32, 32, 8);
+  const moved = await p22.waitForFunction((before) => {
+    const saved = JSON.parse(localStorage.getItem('attack-map-widget-layout') ?? '{}');
+    const b = saved.bounds?.countries;
+    return b && b.x < before && b.x % 16 === 0 && b.y % 16 === 0 && b.width % 16 === 0 && b.height % 16 === 0 ? saved : false;
+  }, beforeMove, { timeout: 5000 }).then((handle) => handle.jsonValue(), () => null);
+  const feedResize = p22.locator('#feed .widget-resize-handle');
+  const resizeBox = await feedResize.boundingBox();
+  if (resizeBox) {
+    const startX = resizeBox.x + resizeBox.width / 2;
+    const startY = resizeBox.y + resizeBox.height / 2;
+    await p22.mouse.move(startX, startY);
+    await p22.mouse.down();
+    await p22.mouse.move(startX + 48, startY + 160);
+    await p22.mouse.up();
+  }
+  const feedRows = await p22.waitForFunction(() =>
+    document.querySelectorAll('#feed-rows > .feed-row:not([hidden])').length >= 9, null, { timeout: 10000 })
+    .then(() => p22.locator('#feed-rows > .feed-row:not([hidden])').count(), () => 0);
+  // the taller feed grows upwards and stays docked above the attribution
+  const feedDocked = Math.abs((await stageBox('#feed')).bottom - 28) < 0.5;
+  await p22.click('#btn-layout');
+  await feedToggle.uncheck();
+  const persisted = await p22.evaluate(() => JSON.parse(localStorage.getItem('attack-map-widget-layout') ?? '{}'));
+  await p22.click('#btn-drawer');
+  await p22.waitForFunction(() => document.querySelectorAll('#drawer [data-analysis-widget]').length === 6, null, { timeout: 10000 });
+  const analysis = await p22.evaluate(() => ({
+    utcBars: document.querySelectorAll('#drawer [data-analysis-widget="hours"] .time-bar-cell').length,
+    count: document.querySelectorAll('#drawer [data-analysis-widget]').length,
+    activityVisible: !document.querySelector('#drawer [data-analysis-widget="activity"]').hidden,
+  }));
+  await p22.locator('#drawer [data-analysis-widget="activity"] .analysis-widget-action[aria-label*=" down"]').click();
+  // every analysis widget takes the drawer's full width and shows all of its content; no size controls
+  const analysisFull = await p22.evaluate(() => {
+    const body = document.getElementById('drawer-body');
+    const bs = getComputedStyle(body);
+    const inner = body.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+    const widgets = [...body.querySelectorAll('[data-analysis-widget]')].filter((w) => !w.hidden);
+    return {
+      controls: document.querySelectorAll('#drawer .analysis-resize-handle, #drawer .analysis-wide-toggle').length,
+      full: widgets.length > 0 && widgets.every((w) => Math.abs(w.getBoundingClientRect().width - inner) < 1),
+      whole: widgets.every((w) => w.scrollHeight <= w.clientHeight + 1),
+      note: body.textContent.includes('landing page'),
+    };
+  });
+  const analysisSaved = await p22.evaluate(() => JSON.parse(localStorage.getItem('attack-map-widget-layout') ?? '{}'));
+  // Escape ends arranging before it closes the analysis drawer
+  await p22.keyboard.press('Escape');
+  const escEndsArrange = await p22.evaluate(() => document.getElementById('btn-arrange').getAttribute('aria-pressed') === 'false' &&
+    window.__ui.state().drawer === true);
+  await p22.reload({ waitUntil: 'load' });
+  await p22.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 });
+  const restored = await p22.evaluate(() => ({
+    feedHidden: document.getElementById('feed').classList.contains('widget-hidden'),
+    topCustomized: document.getElementById('top-panel').classList.contains('widget-customized'),
+    bounds: JSON.parse(localStorage.getItem('attack-map-widget-layout') ?? '{}').bounds,
+    activityPlacement: JSON.parse(localStorage.getItem('attack-map-widget-layout') ?? '{}').placement?.activity,
+  }));
+  // with all six header tools at 1024 px the app name still clears the menus
+  await p22.setViewportSize({ width: 1024, height: 800 });
+  const nameClear = await p22.evaluate(() => document.querySelector('#top .app-name').getBoundingClientRect().right <=
+    document.querySelector('#top nav').getBoundingClientRect().left && document.getElementById('btn-arrange').getClientRects().length > 0);
+  check('U22. desktop widget layout persists placement, geometry, grid and analysis settings',
+    coreWidgetCount === 3 && placementCount === 6 && hidden && liveActivityVisible &&
+    headerOrdered && popoverPlaced && focusRingClear && arrangeOn && dragExact && escClosesPopoverOnly && escEndsArrange &&
+    nameClear && defaultsOnGrid && gridShown &&
+    gearCompact.familiesHidden && gearCompact.widgetControls === 0 && gearCompact.fits &&
+    familyOptionsExpanded && attributionExpanded && attributionRestored && persisted.grid === true &&
+    !!moved?.bounds?.countries &&
+    persisted.bounds?.feed?.width > 768 && persisted.bounds?.feed?.height >= 320 &&
+    persisted.bounds.feed.width % 16 === 0 && persisted.bounds.feed.height % 16 === 0 && feedDocked &&
+    feedRows >= 9 &&
+    analysis.count === 6 && analysis.utcBars === 24 && analysis.activityVisible &&
+    analysisSaved.analysisOrder?.[0] === 'sources' && !Object.hasOwn(analysisSaved, 'analysisHeights') &&
+    analysisFull.controls === 0 && analysisFull.full && analysisFull.whole && !analysisFull.note &&
+    restored.feedHidden && restored.topCustomized && restored.activityPlacement === 'both' && errors22.length === 0,
+    JSON.stringify({ coreWidgetCount, placementCount, hidden, liveActivityVisible, moved: moved?.bounds?.countries,
+      headerOrdered, popoverPlaced, focusRing, arrangeOn, dragFrom, dragTo, escClosesPopoverOnly, escEndsArrange, nameClear,
+      defaults, gridShown, feedBounds: persisted.bounds?.feed, feedDocked, feedRows, analysis,
+      analysisOrder: analysisSaved.analysisOrder,
+      analysisFull, restored, gearCompact, familyOptionsExpanded,
+      attributionExpanded, attributionRestored,
+      errors: errors22.slice(0, 3) }));
+  await p22.close();
+}
+
+// U23. widgets sized by hand: the map keeps its camera, the content decides how far a widget grows,
+// a new widget opens on free space, no count is cut, the feed drops whole columns, the Top bars grow,
+// and the filters sit in a header pill
+{
+  const p23 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors23 = [];
+  p23.on('pageerror', (e) => errors23.push(e.message));
+  await p23.goto(BASE + '/', { waitUntil: 'load' });
+  await p23.waitForFunction(() => window.map?.loaded?.() && window.map.isStyleLoaded(), null, { timeout: 30000 });
+  await p23.waitForFunction(() => !!window.__ui?.pulse('24h'), null, { timeout: 30000 });
+  const box = (sel) => p23.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  }, sel);
+  const resize = async (sel, dx, dy) => {
+    const b = await p23.locator(sel).boundingBox();
+    if (!b) return;
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    await p23.mouse.move(x, y);
+    await p23.mouse.down();
+    for (let i = 1; i <= 8; i++) await p23.mouse.move(x + dx * i / 8, y + dy * i / 8);
+    await p23.mouse.up();
+    await p23.waitForTimeout(300);
+  };
+  const camera = () => p23.evaluate(() => JSON.stringify([window.map.getCenter().toArray(), window.map.getZoom(), window.map.getPadding()]));
+  const shownRows = (sel) => p23.evaluate((s) => document.querySelectorAll(`${s} :is(.rank-row, .live-widget-row):not([hidden])`).length, sel);
+  const feedCountry = await p23.evaluate(() => document.querySelector('#feed-rows > .feed-row .c')?.getBoundingClientRect().width ?? 0);
+
+  await p23.click('#btn-arrange');
+  await p23.locator('#top-panel .widget-resize-handle').waitFor({ state: 'visible', timeout: 5000 });
+  await resize('#top-panel .widget-resize-handle', 0, -160);
+  const topSmall = { cam: await camera(), box: await box('#top-panel'), rows: await shownRows('#top-panel') };
+  await resize('#top-panel .widget-resize-handle', 0, 600);
+  const topBig = { cam: await camera(), box: await box('#top-panel'), rows: await shownRows('#top-panel') };
+  const topPanel = topSmall.cam === topBig.cam && topSmall.rows < 10 && topBig.rows === 10 &&
+    topBig.box.height < topSmall.box.height + 600 && topBig.box.height % 16 === 0;
+
+  await p23.click('#btn-layout');
+  for (const id of ['sources', 'protocols', 'honeypots']) {
+    await p23.locator(`#layout-controls select[name="placement-${id}"]`).selectOption('both');
+  }
+  await p23.keyboard.press('Escape');
+  await p23.waitForTimeout(500);
+  const placed = await p23.evaluate(() => {
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    const rect = (el) => el.getBoundingClientRect();
+    const others = ['#feed', '#family-legend', '#ctl', ...['sources', 'protocols', 'honeypots'].map((id) => `[data-widget-root="${id}"]`)]
+      .map((sel) => document.querySelector(sel)).filter((el) => el && el.getClientRects().length);
+    const hits = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const ids = ['sources', 'protocols', 'honeypots'];
+    return ids.map((id) => {
+      const el = document.querySelector(`[data-widget-root="${id}"]`);
+      const r = rect(el);
+      return { id, free: others.every((o) => o === el || !hits(r, rect(o))), inside: r.left >= stage.left && r.bottom <= stage.bottom };
+    });
+  });
+  const counts = await p23.evaluate(() => {
+    const cells = [...document.querySelectorAll('.live-analysis-widget .live-widget-row:not([hidden]) .live-widget-count, ' +
+      '.live-analysis-sources .live-widget-row:not([hidden]) .live-widget-label, ' +
+      '.live-analysis-protocols .live-widget-row:not([hidden]) .live-widget-label')];
+    return { cells: cells.length, cut: cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent) };
+  });
+  const sourcesBefore = { box: await box('[data-widget-root="sources"]'), rows: await shownRows('[data-widget-root="sources"]') };
+  await resize('[data-widget-root="sources"] .widget-resize-handle', 0, 500);
+  const sourcesAfter = { box: await box('[data-widget-root="sources"]'), rows: await shownRows('[data-widget-root="sources"]') };
+  const sourcesGrow = sourcesAfter.rows > sourcesBefore.rows && sourcesAfter.rows <= 12 &&
+    sourcesAfter.box.height < sourcesBefore.box.height + 500 && sourcesAfter.box.height % 16 === 0;
+
+  // the feed stops growing where a whole row shows and drops whole columns when narrowed
+  const feedCols = () => p23.evaluate(() => {
+    const rows = document.getElementById('feed-rows');
+    const row = rows.querySelector('.feed-row:not([hidden])');
+    const shown = (sel) => !!row?.querySelector(sel)?.getClientRects().length;
+    return { width: document.getElementById('feed').getBoundingClientRect().width, over: rows.scrollWidth - rows.clientWidth,
+      country: shown('.c'), rep: shown('.rep'), hp: shown('.hp') };
+  });
+  await resize('#feed .widget-resize-handle', 600, 0);
+  const feedWide = await feedCols();
+  // the wide feed may reach under another widget, so it is narrowed from the keyboard (48 px a step)
+  await p23.locator('#feed .widget-resize-handle').focus();
+  for (let i = 0; i < 10; i++) await p23.keyboard.press('Shift+ArrowLeft');
+  await p23.waitForTimeout(300);
+  const feedNarrow = await feedCols();
+  const feedFits = feedWide.width === 992 && feedWide.country && feedWide.rep && feedWide.hp && feedWide.over <= 0 &&
+    feedNarrow.width < 614 && feedNarrow.country && !feedNarrow.rep && !feedNarrow.hp && feedNarrow.over <= 0;
+
+  // a wider Top panel draws longer share bars, and its footer link stays clear of the resize handle
+  const topBars = () => p23.evaluate(() => {
+    const rows = [...document.querySelectorAll('#top-rows .rank-row:not([hidden])')];
+    const link = document.querySelector('#top-panel .panel-foot a').getBoundingClientRect();
+    const handle = document.querySelector('#top-panel .widget-resize-handle').getBoundingClientRect();
+    return { width: document.getElementById('top-panel').getBoundingClientRect().width,
+      bar: rows[0]?.querySelector('.bar').getBoundingClientRect().width ?? 0,
+      cut: rows.filter((r) => r.querySelector('.name').scrollWidth > r.querySelector('.name').clientWidth + 1).length,
+      linkClear: link.right <= handle.left || link.bottom <= handle.top };
+  });
+  const topNarrow = await topBars();
+  await resize('#top-panel .widget-resize-handle', 272, 0);
+  const topWide = await topBars();
+  const topGrows = topWide.width === 640 && topWide.width > topNarrow.width &&
+    topWide.bar - topNarrow.bar >= topWide.width - topNarrow.width - 1 && topWide.cut === 0 &&
+    topNarrow.linkClear && topWide.linkClear;
+  await p23.click('#btn-arrange');
+
+  await p23.click('#chips .chip[data-family="shell"]', { modifiers: ['Alt'], timeout: 5000 }).catch(() => {});
+  const pill = await p23.evaluate(() => {
+    const menu = document.getElementById('filter-menu');
+    const button = document.getElementById('filter-button');
+    return { inHeader: !!menu.closest('#top') && !menu.hidden, closed: document.getElementById('filter-bar').hidden,
+      count: button.querySelector('.filter-count').textContent, expanded: button.getAttribute('aria-expanded') };
+  });
+  await p23.click('#filter-button');
+  const pillOpen = await p23.evaluate(() => !document.getElementById('filter-bar').hidden &&
+    document.getElementById('filter-bar').textContent.includes('Remote shell') &&
+    document.getElementById('filter-button').getAttribute('aria-expanded') === 'true');
+  await p23.keyboard.press('Escape');
+  const pillEscape = await p23.evaluate(() => document.getElementById('filter-bar').hidden &&
+    document.activeElement?.id === 'filter-button' && window.AttackMapCore.state().filter?.families?.[0] === 'shell');
+  await p23.click('#range-menu .menu-button');
+  await p23.click('#filter-button');
+  const onePopover = await p23.evaluate(() => !document.getElementById('filter-bar').hidden &&
+    !document.getElementById('range-menu').classList.contains('open'));
+  await showAll(p23);
+  const pillGone = await p23.evaluate(() => document.getElementById('filter-menu').hidden &&
+    window.AttackMapCore.state().filter === null);
+  check('U23. widgets sized by hand fit their content, open on free space and leave the filters to the header',
+    topPanel && placed.every((w) => w.free && w.inside) && counts.cells > 0 && counts.cut.length === 0 && sourcesGrow &&
+    feedCountry >= 100 && feedFits && topGrows && pill.inHeader && pill.closed && pill.count === '1' && pill.expanded === 'false' &&
+    pillOpen && pillEscape && onePopover && pillGone && errors23.length === 0,
+    JSON.stringify({ topSmall, topBig, placed, counts, sourcesBefore, sourcesAfter, feedCountry, feedWide, feedNarrow,
+      topNarrow, topWide, pill, pillOpen,
+      pillEscape, onePopover, pillGone, errors: errors23.slice(0, 3) }));
+  await p23.close();
 }
 
 // 10. second context without WebGL2: failure panel, data channel alive, window.map null

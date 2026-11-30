@@ -373,15 +373,18 @@ test('reduced motion: one static flash of the whole arc, no head, no rings, gone
   assert.ok(!calls.some((c) => c[0] === 'stroke' || c[0] === 'arc'), 'identical endpoints draw nothing');
 });
 
-test('globe: no world-copy offset; occluded endpoints skip the frame but keep the event', () => {
+test('globe: no world-copy offset; routes to the far side fade at the horizon', () => {
   const map = stubMap(400, { transform: { isLocationOccluded: ({ lng }) => lng > 20 } });
   const { r } = makeRenderer(map);
   r.setGlobe(true);
   r.spawn(EVENT());
   assert.equal(r.queue[0].worldCopyOffsetLng, 0);
   r.ctx.__calls.length = 0;
-  r.renderFrame(300);
-  assert.ok(!ops(r).includes('stroke') && !ops(r).includes('arc'), 'occluded destination: nothing drawn');
+  r.renderFrame(TRAVEL_MS);
+  assert.ok(ops(r).includes('stroke'), 'visible source section remains visible');
+  assert.ok(!ops(r).includes('arc'), 'hidden destination has no impact ring');
+  const end = r.ctx.__calls.filter((call) => call[0] === 'lineTo').at(-1);
+  assert.ok(Math.abs(end[1] - map.project([20, 45]).x) < 1e-5, 'the line stops at the horizon');
   assert.equal(r.queue.length, 1);
 
   // MapLibre 6.6 keeps the transform under map._camera, not map.transform
@@ -390,7 +393,7 @@ test('globe: no world-copy offset; occluded endpoints skip the frame but keep th
   v6.spawn(EVENT());
   v6.ctx.__calls.length = 0;
   v6.renderFrame(300);
-  assert.ok(!ops(v6).includes('stroke') && !ops(v6).includes('arc'), 'occluded via map._camera.transform');
+  assert.ok(ops(v6).includes('stroke'), 'horizon clipping also reads map._camera.transform');
 
   // without transform.isLocationOccluded nothing counts as occluded
   const plain = makeRenderer(stubMap(400)).r;
@@ -399,6 +402,31 @@ test('globe: no world-copy offset; occluded endpoints skip the frame but keep th
   plain.ctx.__calls.length = 0;
   plain.renderFrame(300);
   assert.ok(ops(plain).includes('stroke'));
+});
+
+test('globe: a hidden source and a route crossing the visible hemisphere start and stop at horizons', () => {
+  const hiddenSourceMap = stubMap(400, { transform: { isLocationOccluded: ({ lng }) => lng < 20 } });
+  const hiddenSource = makeRenderer(hiddenSourceMap).r;
+  hiddenSource.setGlobe(true);
+  hiddenSource.spawn(EVENT());
+  hiddenSource.ctx.__calls.length = 0;
+  hiddenSource.renderFrame(300);
+  const start = hiddenSource.ctx.__calls.find((call) => call[0] === 'moveTo');
+  assert.ok(start && Math.abs(start[1] - hiddenSourceMap.project([20, 45]).x) < 1e-5);
+  const rings = hiddenSource.ctx.__calls.filter((call) => call[0] === 'arc');
+  assert.equal(rings.length, 1);
+  assert.equal(rings[0][3], 6, 'a clipped source has only the travelling head, not a source ring');
+
+  const crossingMap = stubMap(400, { transform: { isLocationOccluded: ({ lng }) => lng < 20 || lng > 25 } });
+  const crossing = makeRenderer(crossingMap).r;
+  crossing.setGlobe(true);
+  crossing.spawn(EVENT());
+  crossing.ctx.__calls.length = 0;
+  crossing.renderFrame(TRAVEL_MS);
+  const lines = crossing.ctx.__calls.filter((call) => call[0] === 'lineTo');
+  assert.ok(lines.length > 0);
+  assert.ok(Math.abs(lines.at(-1)[1] - crossingMap.project([25, 42.5]).x) < 1e-5,
+    'a route between two hidden endpoints is clipped to its visible segment');
 });
 
 test('withAlpha parses #RRGGBB and falls back for anything else', () => {

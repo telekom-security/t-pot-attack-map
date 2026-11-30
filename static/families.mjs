@@ -3,7 +3,9 @@
 // tests/fixtures/family_by_protocol.json keeps both equal (tests/js/families.test.mjs,
 // tests/test_catalog.py). Map colours come only from here, never from a message field.
 
-export const FAMILY_IDS = Object.freeze(['shell', 'web', 'files', 'desktop', 'data', 'ics', 'other']);
+export const FAMILY_IDS = Object.freeze([
+  'shell', 'web', 'files', 'desktop', 'data', 'ics', 'mail', 'network', 'vpn', 'voice', 'cloud', 'other',
+]);
 
 export const FAMILIES = Object.freeze([
   { id: 'shell', label: 'Remote shell', color: '#E20074' },
@@ -12,6 +14,11 @@ export const FAMILIES = Object.freeze([
   { id: 'desktop', label: 'Remote desktop', color: '#E89BC2' },
   { id: 'data', label: 'Databases', color: '#F4B400' },
   { id: 'ics', label: 'ICS, IoT & medical', color: '#3FA34D' },
+  { id: 'mail', label: 'Mail', color: '#A77CFF' },
+  { id: 'network', label: 'Network services', color: '#35C8BC' },
+  { id: 'vpn', label: 'VPN & Proxy', color: '#FF805A' },
+  { id: 'voice', label: 'Voice & Messaging', color: '#65B7F0' },
+  { id: 'cloud', label: 'Containers & Cloud', color: '#D8BD55' },
   { id: 'other', label: 'Other', color: '#7A7A85' },
 ].map((f) => Object.freeze(f)));
 
@@ -19,16 +26,19 @@ export const FAMILY_BY_PROTOCOL = Object.freeze(Object.assign(Object.create(null
   'ADB': 'shell', 'SSH': 'shell', 'TELNET': 'shell',
   'HTTP': 'web', 'HTTPS': 'web',
   'FTP': 'files', 'FTP-DATA': 'files', 'LDAP': 'files', 'NFS': 'files', 'RPC': 'files',
-  'SMB': 'files', 'TFTP': 'files', 'WINS': 'files',
+  'SMB': 'files', 'TFTP': 'files',
   'RDP': 'desktop', 'VNC': 'desktop',
   'ELASTICSEARCH': 'data', 'MEMCACHED': 'data', 'MONGODB': 'data', 'MYSQL': 'data',
   'ORACLE': 'data', 'POSTGRESQL': 'data', 'REDIS': 'data', 'SQL': 'data',
   'DICOM': 'ics', 'HL7': 'ics', 'IEC104': 'ics', 'INDUSTRIAL': 'ics', 'IPMI': 'ics', 'IPP': 'ics',
   'JETDIRECT': 'ics', 'MODBUS': 'ics', 'MQTT': 'ics', 'SCADA': 'ics',
-  'CHARGEN': 'other', 'DHCP': 'other', 'DNS': 'other', 'EMAIL': 'other', 'IMAP': 'other',
-  'IMAPS': 'other', 'IPSEC': 'other', 'IRC': 'other', 'NTP': 'other', 'OTHER': 'other',
-  'POP3': 'other', 'POP3S': 'other', 'PPTP': 'other', 'SIP': 'other', 'SMTP': 'other',
-  'SMTPS': 'other', 'SNMP': 'other', 'SOCKS': 'other', 'SSDP': 'other',
+  'EMAIL': 'mail', 'IMAP': 'mail', 'IMAPS': 'mail', 'POP3': 'mail', 'POP3S': 'mail', 'SMTP': 'mail',
+  'SMTPS': 'mail',
+  'CHARGEN': 'network', 'DHCP': 'network', 'DNS': 'network', 'NTP': 'network', 'SNMP': 'network',
+  'SSDP': 'network', 'WINS': 'network',
+  'IPSEC': 'vpn', 'PPTP': 'vpn', 'SOCKS': 'vpn',
+  'IRC': 'voice', 'SIP': 'voice', 'XMPP': 'voice',
+  'DOCKER': 'cloud', 'KUBERNETES': 'cloud', 'OTHER': 'other',
 }));
 
 const BY_ID = Object.freeze(Object.assign(Object.create(null),

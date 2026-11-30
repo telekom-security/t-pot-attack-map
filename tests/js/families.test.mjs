@@ -21,7 +21,9 @@ test('FAMILY_BY_PROTOCOL equals the Python catalog', () => {
 });
 
 test('ids, labels and colours are the spec table', () => {
-  assert.deepEqual(FAMILY_IDS, ['shell', 'web', 'files', 'desktop', 'data', 'ics', 'other']);
+  assert.deepEqual(FAMILY_IDS, [
+    'shell', 'web', 'files', 'desktop', 'data', 'ics', 'mail', 'network', 'vpn', 'voice', 'cloud', 'other',
+  ]);
   assert.deepEqual(FAMILIES.map((f) => [f.id, f.label, f.color]), [
     ['shell', 'Remote shell', '#E20074'],
     ['web', 'Web', '#5B9CC4'],
@@ -29,6 +31,11 @@ test('ids, labels and colours are the spec table', () => {
     ['desktop', 'Remote desktop', '#E89BC2'],
     ['data', 'Databases', '#F4B400'],
     ['ics', 'ICS, IoT & medical', '#3FA34D'],
+    ['mail', 'Mail', '#A77CFF'],
+    ['network', 'Network services', '#35C8BC'],
+    ['vpn', 'VPN & Proxy', '#FF805A'],
+    ['voice', 'Voice & Messaging', '#65B7F0'],
+    ['cloud', 'Containers & Cloud', '#D8BD55'],
     ['other', 'Other', '#7A7A85'],
   ]);
   assert.ok(Object.isFrozen(FAMILY_IDS) && Object.isFrozen(FAMILIES));

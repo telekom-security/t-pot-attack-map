@@ -85,7 +85,8 @@ export function globeFitCamera(visW, visH, cameraDistance) {
   return { center: GLOBE_CENTER, zoom: Math.max(0, zoom) };
 }
 
-// The globe's idle spin: one turn in four minutes, eastwards like the Earth.
+// The globe's idle spin: one turn in four minutes. The Earth turns west to east, so its
+// surface moves right across the view and the view centre moves west.
 export const GLOBE_SPIN_DEG_PER_S = 1.5;
 export const GLOBE_SPIN_IDLE_MS = 30000;
 const SPIN_MAX_STEP_MS = 100;   // a long frame gap (hidden tab) never jumps
@@ -94,7 +95,7 @@ const SPIN_MAX_STEP_MS = 100;   // a long frame gap (hidden tab) never jumps
 export function spinLongitude(lng, dtMs) {
   const from = Number.isFinite(lng) ? lng : 0;
   const dt = Number.isFinite(dtMs) ? Math.min(Math.max(dtMs, 0), SPIN_MAX_STEP_MS) : 0;
-  const to = from + (GLOBE_SPIN_DEG_PER_S * dt) / 1000;
+  const to = from - (GLOBE_SPIN_DEG_PER_S * dt) / 1000;
   return Math.round(((((to + 180) % 360) + 360) % 360 - 180) * 1e9) / 1e9;
 }
 

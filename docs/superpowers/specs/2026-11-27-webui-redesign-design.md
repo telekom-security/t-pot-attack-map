@@ -124,6 +124,9 @@ project's security and shipping model.
 
 ### 6.1 Visual language
 
+> Current state: [docs/STYLE_GUIDE.md](../../STYLE_GUIDE.md). This section records the
+> original design decision; the style guide follows the code.
+
 Tokens, copied 1:1 from the landing page `tpot.css`:
 
 | Token | Value | Used for |
@@ -356,6 +359,9 @@ and collapsed by default, feed three rows); < 768 phone:
 - Cards and popups open as the sheet's full height instead of floating.
 
 ### 6.9 Protocol families
+
+> Current state: [docs/STYLE_GUIDE.md](../../STYLE_GUIDE.md). This section records the
+> original design decision; the style guide follows the code.
 
 The rainbow of about 50 service colours goes. Arcs, dots, pills and chips
 use seven families, each in a theme hue:

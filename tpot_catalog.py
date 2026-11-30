@@ -49,6 +49,8 @@ PORT_MAP = {
     1723: "PPTP",
     1883: "MQTT",
     1900: "SSDP",
+    2375: "DOCKER",
+    2376: "DOCKER",
     2404: "IEC104",
     2575: "HL7",
     3306: "MYSQL",
@@ -56,9 +58,12 @@ PORT_MAP = {
     5000: "IPSEC",
     5060: "SIP",
     5061: "SIP",
+    5222: "XMPP",
+    5269: "XMPP",
     5432: "POSTGRESQL",
     5555: "ADB",
     5900: "VNC",
+    6443: "KUBERNETES",
     6379: "REDIS",
     6667: "IRC",
     8080: "HTTP",
@@ -73,19 +78,24 @@ PORT_MAP = {
     50100: "SCADA",
 }
 
-FAMILIES = ("shell", "web", "files", "desktop", "data", "ics", "other")
+FAMILIES = ("shell", "web", "files", "desktop", "data", "ics", "mail", "network", "vpn", "voice",
+            "cloud", "other")
 
 _FAMILY_PROTOCOLS = {
     "shell": ("SSH", "TELNET", "ADB"),
     "web": ("HTTP", "HTTPS"),
-    "files": ("SMB", "FTP", "FTP-DATA", "TFTP", "NFS", "LDAP", "RPC", "WINS"),
+    "files": ("SMB", "FTP", "FTP-DATA", "TFTP", "NFS", "LDAP", "RPC"),
     "desktop": ("RDP", "VNC"),
     "data": ("MYSQL", "SQL", "POSTGRESQL", "REDIS", "MONGODB", "ELASTICSEARCH", "MEMCACHED",
              "ORACLE"),
     "ics": ("IEC104", "SCADA", "INDUSTRIAL", "MODBUS", "MQTT", "DICOM", "HL7", "IPMI", "IPP",
             "JETDIRECT"),
-    "other": ("SMTP", "SMTPS", "EMAIL", "POP3", "POP3S", "IMAP", "IMAPS", "SIP", "DNS", "NTP",
-              "SNMP", "PPTP", "IPSEC", "IRC", "CHARGEN", "DHCP", "SOCKS", "SSDP", "OTHER"),
+    "mail": ("SMTP", "SMTPS", "EMAIL", "POP3", "POP3S", "IMAP", "IMAPS"),
+    "network": ("DNS", "NTP", "SNMP", "DHCP", "SSDP", "CHARGEN", "WINS"),
+    "vpn": ("PPTP", "IPSEC", "SOCKS"),
+    "voice": ("SIP", "IRC", "XMPP"),
+    "cloud": ("DOCKER", "KUBERNETES"),
+    "other": ("OTHER",),
 }
 
 FAMILY_BY_PROTOCOL = {proto: family for family, protos in _FAMILY_PROTOCOLS.items()

@@ -1,6 +1,6 @@
-// static/ui/settings-popover.mjs — the gear's popover: sound on or off and which one, the families
-// that make a sound, reduce motion, and clearing the local cache. Every change applies and is saved
-// at once; there is no Save button. Not modal: Escape, Tab out of it or a pointer outside close it.
+// static/ui/settings-popover.mjs — the gear's popover: sound, motion and local cache. Every change
+// applies and is saved at once; there is no Save button. Not
+// modal: Escape, Tab out of it or a pointer outside close it.
 
 import { FAMILIES, FAMILY_IDS } from '../families.mjs';
 import { SOUNDS } from './settings.mjs';
@@ -78,6 +78,8 @@ export function mountSettings(root, { settings, sound, onClearCache = () => {}, 
   });
   const none = h('p', { className: 'set-note set-none', text: 'No family chosen, so no sound plays.', attrs: { hidden: true } });
 
+  const familiesGroup = h('div', { className: 'set-families', attrs: { hidden: true } }, boxes.map((b) => b.row));
+
   const motionAuto = radio('set-motion', 'auto', 'Auto', 'as the system asks');
   const motionOn = radio('set-motion', 'on', 'On');
   for (const m of [motionAuto, motionOn]) m.input.addEventListener('change', () => change({ reduceMotion: m.input.value }));
@@ -95,7 +97,7 @@ export function mountSettings(root, { settings, sound, onClearCache = () => {}, 
     h('fieldset', { className: 'set-group' },
       h('legend', { text: 'Play sound for' }),
       forAll.row, forSome.row,
-      h('div', { className: 'set-families' }, boxes.map((b) => b.row)),
+      familiesGroup,
       none),
     h('fieldset', { className: 'set-group' },
       h('legend', { text: 'Reduce motion' }),
@@ -111,6 +113,7 @@ export function mountSettings(root, { settings, sound, onClearCache = () => {}, 
     const all = s.soundFamilies === null;
     forAll.input.checked = all;
     forSome.input.checked = !all;
+    familiesGroup.hidden = all;
     for (const b of boxes) {
       b.input.checked = all || s.soundFamilies.includes(b.id);
       b.input.disabled = all;

@@ -10,7 +10,7 @@ const TYPING = new Set(['input', 'textarea', 'select']);
 const CONTROLS = new Set(['button', 'a']);
 const CONTROL_ROLES = new Set(['button', 'tab', 'menuitemradio', 'switch', 'option']);
 
-const ESCAPE_ORDER = ['menu', 'settings', 'popup', 'card', 'drawer', 'wall'];
+const ESCAPE_ORDER = ['menu', 'settings', 'layout', 'popup', 'card', 'arrange', 'drawer', 'wall'];
 
 const tagOf = (t) => (typeof t?.tagName === 'string' ? t.tagName.toLowerCase() : '');
 const roleOf = (t) => (typeof t?.getAttribute === 'function' ? t.getAttribute('role') : null);
@@ -36,7 +36,7 @@ export function keyAction(ev) {
   return action;
 }
 
-/** ui = { menu, settings, popup, card, drawer, wall } -> the first open one in that order | null */
+/** ui = { menu, settings, layout, popup, card, arrange, drawer, wall } -> the first open one in that order | null */
 export function escapeStep(ui) {
   if (!ui || typeof ui !== 'object') return null;
   return ESCAPE_ORDER.find((name) => ui[name] === true) ?? null;

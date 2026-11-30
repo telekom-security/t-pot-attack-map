@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Attack Map · Live view · Mockup 8</title>
+<link rel="stylesheet" href="assets/mock.css">
+<link rel="stylesheet" href="assets/feedback.css?review=10b">
+</head>
+<body class="app review-live">
+<div id="header"></div>
+<div id="band"></div>
+<main class="stage">
+  <svg class="world" id="world" aria-hidden="true"></svg>
+  <div id="ctl"></div>
+
+  <aside class="panel top-panel" id="top-countries-widget" data-widget="countries" aria-label="Top lists">
+    <div class="panel-head"><h2>Top countries · last 24 hours</h2><button class="mini-button" type="button" data-fold="countries" aria-label="Fold Top countries" aria-expanded="true">⌃</button></div>
+    <div class="tabs" role="tablist" aria-label="Top lists">
+      <button class="tab" type="button" role="tab" data-list="countries" aria-selected="true">Countries</button>
+      <button class="tab" type="button" role="tab" data-list="sensors" aria-selected="false">Sensors <span class="tab-count">3</span></button>
+    </div>
+    <div id="top-list-content" aria-live="polite">
+      <ul class="rank" data-fill="countries" data-opt='{"n":10,"hover":2}'></ul>
+      <div class="panel-foot"><span>Updated 12 s ago · every 60 s</span><a href="m9-analysis.html">All in Analysis <span class="kbd">d</span></a></div>
+    </div>
+  </aside>
+
+  <section class="panel feed review-feed" id="live-attacks-widget" data-widget="feed" aria-label="Live attacks">
+    <div class="panel-head"><h2>Live attacks</h2><span class="mist num">≈ 287 / min</span><button class="mini-button" type="button">Pause</button><button class="mini-button" type="button" data-fold="feed" aria-label="Fold Live attacks" aria-expanded="true">⌃</button></div>
+    <ul class="feed-rows" data-fill="feed" data-opt='{"n":5}' aria-label="Recent attacks"></ul>
+  </section>
+
+  <div class="review-legend" id="service-types-widget" data-widget="legend">
+    <button class="legend-button" id="legend-button" type="button" aria-expanded="false" aria-controls="legend-popover">
+      <span class="legend-dots" aria-hidden="true"><i style="--fc:var(--f-shell)"></i><i style="--fc:var(--f-web)"></i><i style="--fc:var(--f-mail)"></i></span>
+      <span>Service types</span><small>12 families</small><span class="chevron">⌄</span>
+    </button>
+    <div class="legend-popover" id="legend-popover" hidden aria-label="Service type filters">
+      <div class="legend-chip-list" id="legend-chip-list"></div>
+    </div>
+  </div>
+  <aside class="review-widget-panel" id="widget-settings" hidden aria-labelledby="widget-settings-title">
+    <div class="review-widget-panel-head">
+      <div><h2 id="widget-settings-title">Widget settings</h2><p>Choose what appears in each view.</p></div>
+      <button class="mini-button" id="close-widget-settings" type="button" aria-label="Close widget settings">×</button>
+    </div>
+    <fieldset class="review-widget-group">
+      <legend>Live map</legend>
+      <label><input type="checkbox" data-widget-toggle="countries" checked><span>Top countries</span></label>
+      <label><input type="checkbox" data-widget-toggle="feed" checked><span>Live attacks</span></label>
+      <label><input type="checkbox" data-widget-toggle="legend" checked><span>Service types</span></label>
+    </fieldset>
+    <fieldset class="review-widget-group analysis-toggles">
+      <legend>Analysis</legend>
+      <label><input type="checkbox" data-widget-toggle="activity" checked><span>Activity over time</span></label>
+      <label><input type="checkbox" data-widget-toggle="sources" checked><span>Top sources · reputation</span></label>
+      <label><input type="checkbox" data-widget-toggle="distribution" checked><span>Attack distribution</span></label>
+      <label><input type="checkbox" data-widget-toggle="protocols" checked><span>Protocol breakdown</span></label>
+      <label><input type="checkbox" data-widget-toggle="honeypots" checked><span>Honeypot performance</span></label>
+      <label><input type="checkbox" data-widget-toggle="hours" checked><span>Threat activity by hour</span></label>
+    </fieldset>
+    <div class="review-widget-panel-foot">
+      <button class="mini-button" id="grid-toggle" type="button" aria-pressed="false">24 px grid: off</button>
+      <span class="review-save-state" id="save-state" role="status">Saved on this device</span>
+      <button class="mini-button" id="reset-layout" type="button">Reset</button>
+    </div>
+  </aside>
+  <p class="attrib">© OpenStreetMap contributors · Protomaps</p>
+</main>
+
+<script src="assets/world.js"></script>
+<script src="assets/mock.js?review=10a"></script>
+<script src="assets/shell.js"></script>
+<script>
+  Mock.sprite();
+  const additions = [
+    { id: "mail", name: "Mail", css: "--f-mail", hex: "#A77CFF", share: 2.4, protos: "SMTP, SMTPS, POP3, IMAP" },
+    { id: "network", name: "Network services", css: "--f-network", hex: "#35C8BC", share: 2.0, protos: "DNS, NTP, SNMP, DHCP, SSDP" },
+    { id: "vpn", name: "VPN & Proxy", css: "--f-vpn", hex: "#FF805A", share: 1.4, protos: "IPsec, PPTP, SOCKS, HTTP proxy" },
+    { id: "voice", name: "Voice & Messaging", css: "--f-voice", hex: "#65B7F0", share: 1.0, protos: "SIP, IRC, XMPP" },
+    { id: "cloud", name: "Containers & Cloud", css: "--f-cloud", hex: "#D8BD55", share: 0.8, protos: "Docker, Kubernetes, cloud APIs" },
+  ];
+  const otherIndex = Mock.FAMILIES.findIndex((family) => family.id === "other");
+  Mock.FAMILIES.splice(otherIndex, 0, ...additions);
+  additions.forEach((family) => { Mock.FAM[family.id] = family; });
+  Mock.FAM.other.share = 2.5;
+
+  document.getElementById("header").outerHTML = Shell.header();
+  document.getElementById("band").outerHTML = Shell.band();
+  document.getElementById("ctl").innerHTML = Shell.ctl();
+  Mock.fillAll();
+  Mock.band();
+  Mock.world(document.getElementById("world"), { arcs: 52, seed: 7, padRight: 465 });
+
+  const analysisButton = document.querySelector('.tools [title="Analysis (d)"]');
+  analysisButton.outerHTML = `<a class="icon-button" href="m9-analysis.html" title="Open Analysis" aria-label="Open Analysis">${Mock.icon("drawer")}</a>`;
+  const settingsButton = document.querySelector('.tools [title="Settings"]');
+  settingsButton.setAttribute("aria-controls", "widget-settings");
+  settingsButton.setAttribute("aria-expanded", "false");
+
+  const reputations = ["known attacker", "mass scanner", "mass scanner", "known attacker", "bot, crawler"];
+  document.querySelectorAll(".review-feed .feed-rows li").forEach((row, index) => {
+    const badge = document.createElement("span");
+    badge.className = `feed-reputation${index === 0 || index === 3 ? " known" : ""}`;
+    badge.textContent = reputations[index];
+    badge.setAttribute("aria-label", `IP reputation: ${reputations[index]}`);
+    row.insertBefore(badge, row.querySelector(".hp"));
+  });
+
+  const sensorContent = `
+    <p class="review-sensor-note"><strong>All sensors remain visible.</strong> Filtering does not zoom or hide other locations.</p>
+    <div class="review-sensors">
+      <div class="review-sensor-row"><span><strong>tpot-hive</strong> · Frankfurt</span><small>309,640 attacks</small><span class="count">2</span></div>
+      <div class="review-sensor-row"><span><strong>sensor-nyc</strong> · New York</span><small>103,217 attacks</small><span class="count">1</span></div>
+    </div>
+    <div class="panel-foot"><span>3 sensors · 2 locations</span><a href="#">Show all</a></div>`;
+  const topContent = document.getElementById("top-list-content");
+  const topTitle = document.querySelector(".top-panel .panel-head h2");
+  const countryContent = topContent.innerHTML;
+  document.querySelectorAll(".top-panel [data-list]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const sensors = tab.dataset.list === "sensors";
+      document.querySelectorAll(".top-panel [data-list]").forEach((item) => item.setAttribute("aria-selected", String(item === tab)));
+      topTitle.textContent = sensors ? "Sensors · all locations visible" : "Top countries · last 24 hours";
+      topContent.innerHTML = sensors ? sensorContent : countryContent;
+    });
+  });
+
+  const chipList = document.getElementById("legend-chip-list");
+  Mock.FAMILIES.forEach((family) => {
+    const chip = document.createElement("button");
+    chip.className = "chip";
+    chip.type = "button";
+    chip.style.setProperty("--fc", `var(${family.css})`);
+    chip.setAttribute("aria-pressed", "true");
+    chip.innerHTML = `${family.name} <span class="pct">${family.share.toFixed(1)} %</span>`;
+    chip.addEventListener("click", () => chip.setAttribute("aria-pressed", String(chip.getAttribute("aria-pressed") !== "true")));
+    chipList.append(chip);
+  });
+  const legendButton = document.getElementById("legend-button");
+  const legendPopover = document.getElementById("legend-popover");
+  legendButton.addEventListener("click", () => {
+    const open = legendButton.getAttribute("aria-expanded") !== "true";
+    if (open) {
+      setEditMode(false);
+    }
+    legendButton.setAttribute("aria-expanded", String(open));
+    legendPopover.hidden = !open;
+  });
+
+  const stateKey = "attack-map-mockup-layout-v3";
+  const defaults = {
+    version: 1,
+    visible: { countries: true, feed: true, legend: true, activity: true, sources: true, distribution: true, protocols: true, honeypots: true, hours: true },
+    grid: false,
+    folded: { countries: false, feed: false, activity: false, sources: false, distribution: false, protocols: false, honeypots: false, hours: false },
+    bounds: {},
+    analysisOrder: ["activity", "sources", "distribution", "protocols", "honeypots", "hours"],
+    analysisWide: { activity: true, sources: true, distribution: false, protocols: false, honeypots: true, hours: true },
+    analysisHeights: {},
+  };
+  const saveState = document.getElementById("save-state");
+  let state = structuredClone(defaults);
+  try {
+    const raw = localStorage.getItem(stateKey);
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (saved?.version !== 1 || typeof saved.visible !== "object" || typeof saved.grid !== "boolean" || typeof saved.folded !== "object" || typeof saved.bounds !== "object") {
+        throw new Error("Unrecognized layout preview data.");
+      }
+      state = { ...defaults, ...saved, visible: { ...defaults.visible, ...saved.visible }, folded: { ...defaults.folded, ...saved.folded } };
+    }
+  } catch (error) {
+    saveState.textContent = "Could not load saved layout";
+    saveState.dataset.state = "error";
+    console.error(error);
+  }
+  const stage = document.querySelector(".stage");
+  const settingsPanel = document.getElementById("widget-settings");
+  const foldedWidgets = { countries: document.getElementById("top-countries-widget"), feed: document.getElementById("live-attacks-widget") };
+
+  function persistState() {
+    try {
+      localStorage.setItem(stateKey, JSON.stringify(state));
+      saveState.textContent = "Saved on this device";
+      saveState.dataset.state = "saved";
+    } catch (error) {
+      saveState.textContent = "Could not save layout";
+      saveState.dataset.state = "error";
+      console.error(error);
+    }
+  }
+  function snap(value) { return state.grid ? Math.round(value / 24) * 24 : value; }
+  function applyFold(widget) {
+    const panel = foldedWidgets[widget];
+    panel.classList.toggle("widget-folded", state.folded[widget]);
+    const button = panel.querySelector(`[data-fold="${widget}"]`);
+    button.setAttribute("aria-expanded", String(!state.folded[widget]));
+    button.setAttribute("aria-label", `${state.folded[widget] ? "Expand" : "Fold"} ${widget === "feed" ? "Live attacks" : "Top countries"}`);
+    button.textContent = state.folded[widget] ? "⌄" : "⌃";
+  }
+  function applyBounds(widget) {
+    const panel = foldedWidgets[widget];
+    const bounds = state.bounds[widget];
+    if (!bounds) return;
+    panel.style.left = `${bounds.left}px`;
+    panel.style.top = `${bounds.top}px`;
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+    panel.style.width = `${bounds.width}px`;
+    panel.style.height = `${bounds.height}px`;
+  }
+  Object.entries(state.visible).forEach(([widget, visible]) => {
+    const element = document.querySelector(`[data-widget="${widget}"]`);
+    if (element) element.hidden = !visible;
+  });
+  document.querySelectorAll("[data-widget-toggle]").forEach((input) => {
+    input.checked = state.visible[input.dataset.widgetToggle] !== false;
+    input.addEventListener("change", () => {
+      const widget = input.dataset.widgetToggle;
+      state.visible[widget] = input.checked;
+      const element = document.querySelector(`[data-widget="${widget}"]`);
+      if (element) element.hidden = !input.checked;
+      persistState();
+    });
+  });
+  Object.keys(foldedWidgets).forEach((widget) => {
+    applyFold(widget);
+    applyBounds(widget);
+    foldedWidgets[widget].querySelector(`[data-fold="${widget}"]`).addEventListener("click", () => {
+      state.folded[widget] = !state.folded[widget];
+      applyFold(widget);
+      persistState();
+    });
+  });
+  document.getElementById("grid-toggle").setAttribute("aria-pressed", String(state.grid));
+  document.getElementById("grid-toggle").textContent = `24 px grid: ${state.grid ? "on" : "off"}`;
+  stage.classList.toggle("widget-edit-grid", state.grid);
+  document.getElementById("grid-toggle").addEventListener("click", (event) => {
+    state.grid = !state.grid;
+    stage.classList.toggle("widget-edit-grid", state.grid);
+    event.currentTarget.setAttribute("aria-pressed", String(state.grid));
+    event.currentTarget.textContent = `24 px grid: ${state.grid ? "on" : "off"}`;
+    persistState();
+  });
+
+  function editPanel(panel, widget) {
+    const handle = document.createElement("button");
+    handle.className = "widget-drag-handle";
+    handle.type = "button";
+    handle.setAttribute("aria-label", `Move ${widget === "feed" ? "Live attacks" : "Top countries"}`);
+    handle.textContent = "⠿";
+    panel.querySelector(".panel-head").prepend(handle);
+    const resize = document.createElement("button");
+    resize.className = "widget-resize-handle";
+    resize.type = "button";
+    resize.setAttribute("aria-label", `Resize ${widget === "feed" ? "Live attacks" : "Top countries"}`);
+    resize.textContent = "↘";
+    panel.append(resize);
+
+    let active = null;
+    function start(event, mode) {
+      if (!stage.classList.contains("widget-edit-mode")) return;
+      event.preventDefault();
+      const stageBox = stage.getBoundingClientRect();
+      const panelBox = panel.getBoundingClientRect();
+      active = { mode, x: event.clientX, y: event.clientY, left: panelBox.left - stageBox.left, top: panelBox.top - stageBox.top, width: panelBox.width, height: panelBox.height };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    function move(event) {
+      if (!active) return;
+      const stageBox = stage.getBoundingClientRect();
+      const dx = event.clientX - active.x, dy = event.clientY - active.y;
+      if (active.mode === "move") {
+        const left = snap(Math.max(0, Math.min(stageBox.width - panel.offsetWidth, active.left + dx)));
+        const top = snap(Math.max(0, Math.min(stageBox.height - panel.offsetHeight, active.top + dy)));
+        panel.style.left = `${left}px`; panel.style.top = `${top}px`; panel.style.right = "auto"; panel.style.bottom = "auto";
+      } else {
+        panel.style.width = `${snap(Math.max(300, Math.min(stageBox.width - active.left, active.width + dx)))}px`;
+        panel.style.height = `${snap(Math.max(90, Math.min(stageBox.height - active.top, active.height + dy)))}px`;
+      }
+    }
+    function end() {
+      if (!active) return;
+      const stageBox = stage.getBoundingClientRect(), panelBox = panel.getBoundingClientRect();
+      state.bounds[widget] = {
+        left: panelBox.left - stageBox.left,
+        top: panelBox.top - stageBox.top,
+        width: panelBox.width,
+        height: panelBox.height,
+      };
+      active = null;
+      persistState();
+    }
+    handle.addEventListener("pointerdown", (event) => start(event, "move"));
+    resize.addEventListener("pointerdown", (event) => start(event, "resize"));
+    panel.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", end, true);
+    document.addEventListener("pointercancel", end, true);
+  }
+  Object.entries(foldedWidgets).forEach(([widget, panel]) => editPanel(panel, widget));
+
+  function setEditMode(open) {
+    stage.classList.toggle("widget-edit-mode", open);
+    settingsButton.setAttribute("aria-expanded", String(open));
+    settingsPanel.hidden = !open;
+  }
+  settingsButton.addEventListener("click", () => {
+    const open = settingsPanel.hidden;
+    if (open) {
+      legendButton.setAttribute("aria-expanded", "false");
+      legendPopover.hidden = true;
+    }
+    setEditMode(open);
+  });
+  document.getElementById("close-widget-settings").addEventListener("click", () => setEditMode(false));
+  document.getElementById("reset-layout").addEventListener("click", () => {
+    state = structuredClone(defaults);
+    document.querySelectorAll("[data-widget-toggle]").forEach((input) => {
+      input.checked = true;
+      const element = document.querySelector(`[data-widget="${input.dataset.widgetToggle}"]`);
+      if (element) element.hidden = false;
+    });
+    Object.keys(foldedWidgets).forEach((widget) => {
+      const panel = foldedWidgets[widget];
+      panel.style.cssText = "";
+      applyFold(widget);
+    });
+    stage.classList.remove("widget-edit-grid");
+    document.getElementById("grid-toggle").setAttribute("aria-pressed", "false");
+    document.getElementById("grid-toggle").textContent = "24 px grid: off";
+    persistState();
+  });
+</script>
+</body>
+</html>

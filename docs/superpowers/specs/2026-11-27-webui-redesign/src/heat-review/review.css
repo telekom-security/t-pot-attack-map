@@ -1,0 +1,12 @@
+:root { color-scheme: dark; font: 15px/1.35 system-ui, sans-serif; background: #010e15; color: #eceff9; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+header { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.5rem; padding: .5rem 1rem; border-bottom: 1px solid #e20074; }
+h1 { margin: 0; font-size: 1.05rem; }
+small { display: block; color: #e89bc2; font-size: .75rem; }
+fieldset { margin: 0; border: 0; padding: 0; }
+legend { font-size: .8rem; color: #bac8d0; }
+label { display: inline-flex; gap: .3rem; padding: .25rem .4rem; align-items: center; cursor: pointer; }
+input { accent-color: #e20074; }
+output { color: #bac8d0; }
+iframe { border: 0; width: 100%; height: 100%; }

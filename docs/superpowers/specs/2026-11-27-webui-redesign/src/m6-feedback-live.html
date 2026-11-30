@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Attack Map · Feedback-Entwurf · Live-Karte</title>
+<link rel="stylesheet" href="assets/mock.css">
+<link rel="stylesheet" href="assets/feedback.css">
+</head>
+<body class="app feedback-live">
+<header class="fb-header">
+  <h1 class="fb-brand"><a href="/">T-Pot</a><span>Attack Map</span><small>24.04.2 · Mockup</small></h1>
+  <nav class="fb-nav" aria-label="Karten-Zeitraum und Darstellung">
+    <button class="menu-button range-button">◷ <span class="menu-label">Letzte 24 Stunden</span><span class="chevron">⌄</span></button>
+    <button class="menu-button layers-button">◉ <span class="menu-label">Heatmap</span><span class="chevron">⌄</span></button>
+  </nav>
+  <div class="fb-actions">
+    <div class="fb-status"><span class="live" data-state="live">Vorschau</span><span class="cache">Beispieldaten</span></div>
+    <a class="icon-button" href="m7-widget-layout.html" title="Widgets und Layout bearbeiten" aria-label="Widgets und Layout bearbeiten"><svg class="i" viewBox="0 0 16 16"><use href="#i-sliders"/></svg></a>
+    <time class="fb-time" datetime="2026-11-28T00:00:00"><b>00:00</b> CET</time>
+  </div>
+</header>
+
+<section class="stats-strip" aria-label="Angriffe nach Zeitraum">
+  <article class="stat-card"><strong>31</strong><span>Letzte Minute</span><small>+8 gegenüber zuvor</small></article>
+  <article class="stat-card"><strong>1.842</strong><span>Letzte Stunde</span><small>+4,2 % gegenüber zuvor</small></article>
+  <article class="stat-card current"><strong>412.857</strong><span>Letzte 24 h</span><small>+6,1 % ggü. zuvor</small></article>
+  <div class="stat-caption"><b>18.402 Quellen · 21 Honeypots getroffen</b>Alle drei Zeitfenster gleichzeitig im Blick</div>
+  <div class="stat-live"><span class="live" data-state="live">Demo-Pulse</span><span>Beispielwert · Intervall 60 s</span></div>
+</section>
+
+<main class="stage" id="stage">
+  <svg class="world" id="world" aria-hidden="true"></svg>
+  <div class="heat-cloud" style="left:19%;top:36%" aria-hidden="true"></div>
+  <div class="heat-cloud small" style="left:48%;top:32%" aria-hidden="true"></div>
+  <div class="heat-cloud" style="left:63%;top:42%" aria-hidden="true"></div>
+  <div class="heat-cloud small" style="left:74%;top:52%" aria-hidden="true"></div>
+  <div class="heat-cloud small" style="left:34%;top:60%" aria-hidden="true"></div>
+  <div class="heat-caption"><b>Heatmap</b> · Mock-Dichte 24 h + Beispielereignisse</div>
+  <div id="ctl"></div>
+  <div class="sensor-markers" id="sensor-markers" aria-label="Alle Sensoren bleiben auf der Karte sichtbar"></div>
+
+  <aside class="panel top-panel" aria-label="Top-Listen">
+    <div class="panel-head"><h2>Sensoren · alle 2 Standorte sichtbar</h2><button class="mini-button" type="button" aria-label="Panel einklappen">⌃</button></div>
+    <div class="tabs" role="tablist" aria-label="Top-Listen">
+      <button class="tab" role="tab">Länder</button><button class="tab" role="tab">Quellen</button><button class="tab" role="tab">Dienste</button><button class="tab" role="tab" aria-selected="true">Sensoren</button>
+    </div>
+    <p class="sensor-note"><strong>Sensorfilter aktiv</strong> · Kein Zoomsprung; andere Sensoren bleiben sichtbar.</p>
+    <div class="sensor-table">
+      <div class="sensor-row selected"><span><strong>tpot-hive</strong> · Frankfurt</span><small>309.640</small><span class="sensor-count" title="Zwei Sensoren am selben Standort">2</span></div>
+      <div class="sensor-row"><span><strong>sensor-nyc</strong> · New York</span><small>103.217</small><span class="sensor-count">1</span></div>
+    </div>
+    <div class="panel-foot"><span>3 Sensoren · 2 Geo-Standorte</span><a href="#">Alle zeigen</a></div>
+  </aside>
+
+  <section class="panel feed" aria-label="Live-Angriffe">
+    <div class="panel-head"><h2>Live-Angriffe</h2><span class="mist num">≈ 287 / min</span><button class="mini-button" type="button">Pause</button></div>
+    <ul class="feed-rows">
+      <li class="fresh"><span class="t">00:00:07</span><span class="flag-code">CN</span><span class="ipk">203.0.113.47</span><span class="proto" style="--fc:var(--f-shell)">SSH <span class="port">22</span></span><span class="feed-rep known">known attacker</span><span class="feed-extra"><b>Cowrie</b> · tpot-hive</span></li>
+      <li><span class="t">00:00:06</span><span class="flag-code">NL</span><span class="ipk">198.51.100.23</span><span class="proto" style="--fc:var(--f-mail)">SMTP <span class="port">25</span></span><span class="feed-rep">mass scanner</span><span class="feed-extra"><b>Mailoney</b> · tpot-hive</span></li>
+      <li><span class="t">00:00:05</span><span class="flag-code">US</span><span class="ipk">192.0.2.181</span><span class="proto" style="--fc:var(--f-cloud)">K8S <span class="port">6443</span></span><span class="feed-rep none">–</span><span class="feed-extra"><b>Honeytrap</b> · sensor-nyc</span></li>
+      <li><span class="t">00:00:04</span><span class="flag-code">RU</span><span class="ipk">203.0.113.209</span><span class="proto" style="--fc:var(--f-network)">DNS <span class="port">53</span></span><span class="feed-rep known">known attacker</span><span class="feed-extra"><b>Dionaea</b> · tpot-hive</span></li>
+      <li><span class="t">00:00:02</span><span class="flag-code">BR</span><span class="ipk">198.51.100.140</span><span class="proto" style="--fc:var(--f-vpn)">SOCKS <span class="port">1080</span></span><span class="feed-rep">bot, crawler</span><span class="feed-extra"><b>Cowrie</b> · tpot-hive</span></li>
+    </ul>
+  </section>
+
+  <p class="attrib">© OpenStreetMap contributors · Protomaps</p>
+  <div class="legend-anchor">
+    <button class="legend-button" id="legend-button" type="button" aria-expanded="false" aria-controls="legend-popover">
+      <span class="legend-dots" aria-hidden="true"><i style="--fc:var(--f-shell)"></i><i style="--fc:var(--f-web)"></i><i style="--fc:var(--f-mail)"></i><i style="--fc:var(--f-network)"></i></span>
+      <span>Protokoll-Legende</span><small>11 Familien</small><span class="chevron">⌄</span>
+    </button>
+  </div>
+  <div class="legend-popover" id="legend-popover" hidden aria-label="Protokollfamilien"></div>
+</main>
+
+<script src="assets/world.js"></script>
+<script src="assets/mock.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+  Mock.sprite();
+  const additions = [
+    { id: "mail", name: "Mail", css: "--f-mail", hex: "#A77CFF", share: 2.4, protos: "SMTP, SMTPS, POP3, IMAP" },
+    { id: "network", name: "Netzdienste", css: "--f-network", hex: "#35C8BC", share: 2.0, protos: "DNS, NTP, SNMP, DHCP, SSDP" },
+    { id: "vpn", name: "VPN & Proxy", css: "--f-vpn", hex: "#FF805A", share: 1.4, protos: "IPsec, PPTP, SOCKS, HTTP proxy" },
+    { id: "voice", name: "Voice & Messaging", css: "--f-voice", hex: "#65B7F0", share: 1.0, protos: "SIP, IRC, XMPP" },
+    { id: "cloud", name: "Container & Cloud", css: "--f-cloud", hex: "#D8BD55", share: 0.8, protos: "Docker, Kubernetes, cloud APIs" },
+  ];
+  const otherIndex = Mock.FAMILIES.findIndex((family) => family.id === "other");
+  Mock.FAMILIES.splice(otherIndex, 0, ...additions);
+  additions.forEach((family) => { Mock.FAM[family.id] = family; });
+  Mock.FAM.other.share = 2.5;
+  document.getElementById("ctl").innerHTML = Shell.ctl();
+  const map = Mock.world(document.getElementById("world"), { arcs: 88, seed: 42, padRight: 465, centerLon: 12, centerLat: 22, choro: false });
+  const markers = document.getElementById("sensor-markers");
+  [
+    { name: "tpot-hive +1", lat: 50.11, lon: 8.68, count: "2", selected: true },
+    { name: "sensor-nyc", lat: 40.71, lon: -74.0, count: "1", selected: false },
+  ].forEach((sensor) => {
+    const [x, y] = map.at(sensor.lon, sensor.lat);
+    const marker = document.createElement("div");
+    marker.className = "map-sensor" + (sensor.selected ? " selected" : "");
+    marker.style.left = `${x}px`;
+    marker.style.top = `${y}px`;
+    marker.style.transform = "translate(-10%, -50%)";
+    marker.innerHTML = `<span class="hex"><b>${sensor.count}</b></span><span>${sensor.name}</span>`;
+    markers.append(marker);
+  });
+  document.querySelectorAll(".legend-family").forEach((item) => item.remove());
+  const popover = document.getElementById("legend-popover");
+  const protocolList = {
+    shell: "SSH · Telnet · ADB", web: "HTTP · HTTPS · Web-Ports", files: "SMB · FTP · NFS · LDAP",
+    desktop: "RDP · VNC", data: "MySQL · MSSQL · Redis · MongoDB", ics: "Modbus · MQTT · IEC 104 · IPMI",
+    mail: "SMTP · SMTPS · POP3 · IMAP", network: "DNS · NTP · SNMP · DHCP · SSDP",
+    vpn: "IPsec · PPTP · SOCKS · HTTP Proxy", voice: "SIP · IRC · XMPP", cloud: "Docker · Kubernetes · Cloud APIs",
+    other: "Nicht zugeordnet / unbekannt",
+  };
+  Mock.FAMILIES.forEach((family) => {
+    const row = document.createElement("div");
+    row.className = "legend-family";
+    row.style.setProperty("--fc", `var(${family.css})`);
+    row.innerHTML = `<button class="family-toggle" type="button" aria-expanded="false"><i aria-hidden="true"></i><b>${family.name}</b><small>${family.share.toFixed(1)} %</small><span class="chevron" aria-hidden="true">⌄</span></button><div class="legend-protocols" hidden>${protocolList[family.id]}</div>`;
+    popover.append(row);
+  });
+  popover.addEventListener("click", (event) => {
+    const familyButton = event.target.closest(".family-toggle");
+    if (!familyButton) return;
+    const expanded = familyButton.getAttribute("aria-expanded") !== "true";
+    familyButton.setAttribute("aria-expanded", String(expanded));
+    familyButton.nextElementSibling.hidden = !expanded;
+  });
+  const button = document.getElementById("legend-button");
+  button.addEventListener("click", () => {
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(open));
+    popover.hidden = !open;
+    document.querySelector(".stage").classList.toggle("legend-open", open);
+  });
+</script>
+</body>
+</html>

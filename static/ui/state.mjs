@@ -22,7 +22,7 @@ const ONLY_MAX = 3;
 
 const plain = (v) => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
 
-/** families -> the valid ids in catalogue order; all seven (or not a list) -> null */
+/** families -> the valid ids in catalogue order; all families (or not a list) -> null */
 function familyList(value) {
   if (!Array.isArray(value)) return null;
   const list = FAMILY_IDS.filter((id) => value.includes(id));

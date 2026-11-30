@@ -1,11 +1,13 @@
 // node --test — the family chips' click rule and the filter bar's tokens.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextFamilies, filterTokens, NO_FILTER } from '../../../static/ui/chips.mjs';
+import { ascendingFamilyShares, nextFamilies, filterTokens, NO_FILTER } from '../../../static/ui/chips.mjs';
+import { FAMILY_IDS } from '../../../static/families.mjs';
 
 test('a click toggles one family; all on again gives null', () => {
-  assert.deepEqual(nextFamilies(null, 'web'), ['shell', 'files', 'desktop', 'data', 'ics', 'other']);
-  assert.equal(nextFamilies(['shell', 'files', 'desktop', 'data', 'ics', 'other'], 'web'), null);
+  const withoutWeb = FAMILY_IDS.filter((id) => id !== 'web');
+  assert.deepEqual(nextFamilies(null, 'web'), withoutWeb);
+  assert.equal(nextFamilies(withoutWeb, 'web'), null);
   assert.deepEqual(nextFamilies(['shell'], 'shell'), []);
   assert.deepEqual(nextFamilies([], 'ics'), ['ics']);
   assert.deepEqual(nextFamilies(['ics', 'shell'], 'web'), ['shell', 'web', 'ics']);
@@ -21,6 +23,14 @@ test('only shows that family alone; only on the solo family shows all again', ()
   assert.deepEqual(nextFamilies(nextFamilies(null, 'data'), 'data', true), ['data']);
 });
 
+test('service family chips are ordered from fewest attacks to most', () => {
+  const pulse = { families: FAMILY_IDS.map((id, index) => ({ id, count: (index * 7) % 13 })) };
+  const rows = ascendingFamilyShares(pulse);
+  assert.deepEqual(rows.map((row) => row.count), [...rows.map((row) => row.count)].sort((a, b) => a - b));
+  assert.deepEqual(rows.filter((row) => row.count === 0).map((row) => row.id),
+    FAMILY_IDS.filter((id, index) => (index * 7) % 13 === 0));
+});
+
 test('filter tokens: one for the families, then country, source, port, honeypot, sensor', () => {
   const names = { country: (iso) => (iso === 'CN' ? 'China' : null), protocol: (port) => (port === 22 ? 'SSH' : null) };
   assert.deepEqual(filterTokens({ ...NO_FILTER }, names), []);
@@ -31,7 +41,7 @@ test('filter tokens: one for the families, then country, source, port, honeypot,
     ['honeypot', 'Honeypot Cowrie'], ['sensor', 'Sensor tpot-hive'],
   ]);
   assert.equal(filterTokens({ families: ['web', 'shell'] })[0].label, 'Remote shell, Web');
-  assert.equal(filterTokens({ families: ['shell', 'web', 'files', 'desktop', 'data'] })[0].label,
+  assert.equal(filterTokens({ families: FAMILY_IDS.filter((id) => !['ics', 'other'].includes(id)) })[0].label,
     'All but ICS, IoT & medical, Other');
   assert.equal(filterTokens({ families: [] })[0].label, 'No families');
   assert.deepEqual(filterTokens({ country: 'DE', port: 8080 }).map((t) => t.label), ['DE', 'Port 8080']);
@@ -40,5 +50,5 @@ test('filter tokens: one for the families, then country, source, port, honeypot,
 test('filter tokens come only from valid filter values', () => {
   assert.deepEqual(filterTokens({ country: 'USA', src: '1.2.3.4<script>', port: 0, honeypot: '\u0000', families: 'shell' }), []);
   assert.deepEqual(filterTokens(null), []);
-  assert.deepEqual(filterTokens({ families: ['shell', 'web', 'files', 'desktop', 'data', 'ics', 'other'] }), []);
+  assert.deepEqual(filterTokens({ families: FAMILY_IDS }), []);
 });

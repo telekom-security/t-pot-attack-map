@@ -158,7 +158,7 @@
     });
   }
 
-  const flag = (iso, cls) => `<img class="flag ${cls || ""}" src="assets/flags/${iso}.svg" alt="">`;
+  const flag = (iso, cls) => `<img class="flag ${cls || ""}" src="/static/flags/${iso}.svg" alt="">`;
   const proto = (name, port, fam) =>
     `<span class="proto" style="--fc:var(${FAM[fam].css})">${name}${port ? ` <span class="port">${port}</span>` : ""}</span>`;
 

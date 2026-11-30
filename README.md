@@ -12,6 +12,8 @@ The UI follows the T-Pot 24.04.2 landing page: one dark theme, the landing fonts
 (Atkinson Hyperlegible Next, Russo One), petrol and magenta accents. It is plain ES modules
 (`static/index.html`, `static/app.css`, `static/app.mjs`, `static/ui/`) without a framework and
 works with the CSP that forbids inline scripts and styles.
+Colours, type, components, widget rules and map styling are described in
+[docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md).
 
 - **Header:** "T-Pot | Attack Map", the range menu (last 24 hours, last hour, last minute),
   the layers menu (Mixed, Countries, Heatmap, Lines only), buttons for sound, the analysis
@@ -20,36 +22,55 @@ works with the CSP that forbids inline scripts and styles.
   period, the latest attack, sources, honeypots hit, and a curve of the range against the
   period before. It folds away (`b`) and remembers that.
 - **Map:** zoom, reset view and globe/flat (`g`) at the top left. The camera keeps the world
-  in the area the panels leave free. The globe turns slowly eastwards (one turn in four
-  minutes); it stops on any drag, zoom or click, while a card, popup or hovered Top row
-  holds a selection, on Pause and with reduced motion, and turns on 30 s after the last
-  input.
+  in the area the panels leave free. The globe turns slowly like the Earth, west to east
+  (one turn in four minutes); it stops on any drag, zoom or click, while a card, popup or
+  hovered Top row holds a selection, on Pause and with reduced motion, and turns on 30 s
+  after the last input.
 - **Top panel (right):** tabs Countries, Sources, Services, Honeypots and, when more than one
-  sensor reports, Sensors; ten rows with share bars. Hovering a row highlights it on the map.
+  sensor reports, Sensors; ten rows with share bars, which grow when the panel is widened.
+  Hovering a row highlights it on the map.
   A country row opens its card, a source row its popup or card, the other rows set their
   "Only" filter.
 - **Live feed (bottom left):** the newest attacks with time, country, source IP, protocol and
-  port in the family colour, honeypot and sensor; the rate per minute and Pause (space).
-  Pause stops the feed and the arcs; the band keeps updating.
-- **Family chips (bottom right):** the legend and the filter in one. A click toggles a family,
-  Alt-click or double-click shows only that one.
+  port in the family colour, reputation, honeypot and sensor; the rate per minute and Pause
+  (space). The number of visible rows adapts to the resized widget. It grows up to 992 px,
+  where every column shows in full; narrower, it drops the reputation first, then honeypot and
+  sensor, then the country name (the flag stays). Pause stops the feed and the arcs; the band
+  keeps updating.
+- **Service types (bottom right):** a hideable legend and filter in one, ordered from the least
+  frequent service family to the most frequent. A click toggles a family; Alt-click or
+  double-click shows only that one.
 - **Details on click:** the country card (attacks, change, sparkline, services, top sources,
   honeypots, "Only … on the map", "Discover in Kibana") replaces the Top panel. Clicking a
   source dot or a feed row opens the attacker popup with "Only this source", "Kibana" and
-  "Copy IP". A source without a dot gets a source card instead.
+  "Copy IP". Source dots have an invisible 44 px diameter hit area; the nearest visible
+  source wins when areas overlap. A source without a dot gets a source card instead.
+  Click the sensor hexagon or its label to inspect the hostname, location, destination
+  IP, session count and last activity. Unique sources and the top three protocols refer
+  to the last 50 events at that location. Filtering is a separate **Only this sensor** action.
 - **Filters** change only the live layer (arcs, dots, feed and rate), never the band, the Top
-  lists, the drawer or a card. Active filters show as "Showing only … [Show all]" at the top
-  of the map and are kept in the URL.
+  lists, the drawer or a card. Active filters show as a **Filter** pill with their count in the
+  header; it opens "Showing only … [Show all]", where each filter can be removed. Filters are
+  kept in the URL.
 - **Analysis drawer (`d`):** a search (`/`) for an IP, country, port, protocol, honeypot or
-  sensor; attacks per honeypot with sparklines; top sources; top countries and services. The
-  numbers are the same as on the T-Pot landing page.
+  sensor; activity over time; top sources with reputation; country and service rankings;
+  protocol-family distribution; honeypot sparklines; and hourly activity grouped by UTC.
+  In the drawer every analysis widget uses the full width and height; on desktop and tablet
+  they can be reordered and folded. **Customize layout** lets each analysis widget appear on the
+  live map, in the Analysis drawer, in both, or be hidden; on the map it keeps its own size and
+  position. The numbers are the same as on the T-Pot landing page.
+- **Layout controls:** two round header buttons next to sound. **Arrange widgets** turns on
+  move and resize handles on the widgets (Esc finishes); **Customize layout** chooses which
+  widgets show where and resets the layout. The layout is saved locally. The gear is
+  reserved for sound, motion and local data. Map attribution starts expanded and remembers when
+  it is collapsed.
 - **Wall mode (`f` or `?kiosk`):** big type, no menus, the Top panel rotates its tabs every
   15 s, the cursor hides after 3 s, panels shift a few pixels every 4 minutes against
   burn-in. Stale data shows "offline" and dims the numbers.
 - **Tablet and phone:** below 1280 px the Top panel starts collapsed. Below 768 px the header
   has two rows with a "more" menu, the band has no curve, and a bottom sheet (Live,
   Countries, Sources, More) with peek, half and full heights holds the lists; cards and
-  popups open in the sheet.
+  popups open in the sheet. Phone and wall layouts stay fixed.
 
 | Key | Action |
 |---|---|
@@ -59,7 +80,7 @@ works with the CSP that forbids inline scripts and styles.
 | `/` | search (opens the drawer) |
 | `g` | globe or flat map |
 | `b` | fold the band |
-| Esc | close the menu, then the settings, the popup, the card, the drawer, wall mode |
+| Esc | close the menu, then the settings, the layout options, the popup, the card, stop arranging, close the drawer, wall mode |
 
 Keys are ignored while typing in a field and with Ctrl, Alt or Cmd held.
 
@@ -71,10 +92,21 @@ Keys are ignored while typing in a field and with Ctrl, Alt or Cmd held.
 
 **Settings** (gear button) is a popover that applies at once: sound on or off and which of
 the four sounds, sound for all attacks or only chosen families, reduce motion (auto follows
-the OS, or on), and clearing the local cache. The settings live in LocalStorage
-(`attack-map-settings`); settings of the old dashboard are migrated once. The feed backlog
-for a reload is cached in IndexedDB `TPotAttackCache` (LocalStorage fallback) for up to 24 h
-and 10,000 events.
+the OS, or on), and clearing the local cache. **Customize layout** in the header controls widget
+visibility and placement. With **Arrange widgets** on, live widgets can be dragged and resized
+on desktop and tablet; they follow the pointer 1:1 and land on a 16 px grid, which is always
+on and shown while arranging. Position and size snap to whole cells, the default widgets come
+in grid sizes, and a widget near the right or bottom edge docks to it (16 px margin, 28 px at
+the bottom to keep the map attribution clear). Arrow keys move or resize by one cell, with
+Shift by three; saved layouts are snapped when they load. A resized widget shows as many rows
+as fit and stops growing once all of its content shows (ten Top rows, twelve sources, ten
+countries, every service family, seven honeypots; the feed at 992 px); charts stretch with it.
+A widget that is shown on the map opens on free space next to the others, and once the Top
+panel is moved or resized the map no longer keeps room for it. Below 1024 px both tools sit in
+the "more" menu. Reset restores the default layout. Settings live in LocalStorage
+(`attack-map-settings`) and widget layout is stored separately as `attack-map-widget-layout`;
+settings of the old dashboard are migrated once. The feed backlog for a reload is cached in
+IndexedDB `TPotAttackCache` (LocalStorage fallback) for up to 24 h and 10,000 events.
 
 ### Map stack (4.0.0)
 The map runs on [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) with a local
@@ -93,14 +125,15 @@ keep working — the data channel never depends on the map.
 **Look.** The map follows the T-Pot 24.04.2 landing page:
 - **Basemap:** the dark style (`static/styles/dark.json`, the only style) draws the water
   with a honeycomb texture.
-- **Families:** every protocol belongs to one of seven families. Each family has one colour,
+- **Families:** every protocol belongs to one of twelve families. Each family has one colour,
   used for arcs and dots: `shell` (Remote shell), `web`, `files` (Files &
   directory), `desktop` (Remote desktop), `data` (Databases), `ics` (ICS, IoT & medical) and
   `other`. Map and UI colours come only from `static/families.mjs`, never from the `color`
   field of a message.
 - **Country shading:** countries are shaded by their event count in the 24 h Pulse
-  (`countries`). The shading crossfades into a density heatmap of the source coordinates
-  when zooming in.
+  (`countries`). Mixed keeps muted source density visible at every zoom and fades
+  out country shading on zoom-in. Heatmap shows the density alone, behind outlined
+  family-coloured dots. Density uses source locations observed since opening the map.
 - **Hives and dots:** every T-Pot sensor is a hexagon "hive" with its hostname; it ripples
   when an attack arrives (at most once per 2 s). Attack sources are small dots in the family
   colour of their newest attack.
@@ -108,7 +141,8 @@ keep working — the data channel never depends on the map.
   source to the hive. With reduced motion (OS setting or `setReducedMotion`) every arc
   flashes once instead, and the hives do not ripple.
 - **Globe view:** `AttackMapCore.setGlobe(true)` switches to a globe that fills 90 % of the
-  visible area; arcs to the far side are hidden.
+  visible area; arcs that reach the far side stop and fade at the horizon, never drawing through
+  the globe.
 
 **`window.AttackMapCore`** is the map's API for the UI and for integrators. It exists from the
 first script run. Setters work in every lifecycle state and take effect once the map is

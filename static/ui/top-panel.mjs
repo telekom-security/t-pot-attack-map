@@ -8,6 +8,12 @@ import { ago, fmt } from './format.mjs';
 import { h, flagImg, protoPill, clear, setVar } from './dom.mjs';
 
 const ROWS = 10;
+const ROW_HEIGHT = 30;
+const MIN_ROWS = 3;
+// narrower, the names are cut first; wider, the share bars grow (app.css)
+const MIN_WIDTH = 368;
+const MAX_WIDTH = 640;
+const px = (value) => parseFloat(value) || 0;
 const TABS = Object.freeze({
   countries: 'Countries', sources: 'Sources', services: 'Services', honeypots: 'Honeypots', sensors: 'Sensors',
 });
@@ -38,7 +44,8 @@ export function footText(entry, now) {
 /** root: #top-panel. now() is the app's clock. onRow(tab, row, button, event) on a row click;
  *  onHover(tab, row) when the pointer enters a row, onHover(null) when it leaves; folded(state):
  *  whether the panel is folded (the layout may decide when topCollapsed is null).
- *  -> { render(entry), tick(), focusTab(), refold(), tabs() -> { list, tab, names } of the tabs on screen } */
+ *  -> { render(entry), tick(), focusTab(), refold(), tabs() -> { list, tab, names } of the tabs on screen,
+ *        limits: { minWidth, maxWidth, height() } of what the ten rows need and can fill once the panel is sized by hand } */
 export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, folded = (s) => s.topCollapsed === true } = {}) {
   const title = root.querySelector('#top-title');
   const fold = root.querySelector('#top-collapse');
@@ -46,6 +53,8 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
   const tabsEl = root.querySelector('#top-tabs');
   const rowsEl = root.querySelector('#top-rows');
   const updated = root.querySelector('#top-updated');
+  const foot = root.querySelector('.panel-foot');
+  const view = root.ownerDocument.defaultView;
 
   let entry = null;
   let tab = 'countries';   // the tab on screen
@@ -152,6 +161,41 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     }
   }
 
+  // a panel sized by hand shows the rows that fit and hides the rest, never cuts one
+  function fit() {
+    const rows = [...rowsEl.querySelectorAll('.rank-row')];
+    if (!root.classList.contains('widget-customized') || root.classList.contains('collapsed')) {
+      for (const el of rows) el.hidden = false;
+      return;
+    }
+    const room = rowsEl.clientHeight - px(view.getComputedStyle(rowsEl).paddingBottom);
+    const shown = Math.max(1, Math.floor(room / ROW_HEIGHT));
+    rows.forEach((el, i) => {
+      const hide = i >= shown;
+      if (hide && el.contains(document.activeElement)) document.activeElement.blur();
+      el.hidden = hide;
+    });
+  }
+
+  if (typeof view.ResizeObserver === 'function') new view.ResizeObserver(fit).observe(rowsEl);
+
+  // the head, tabs, footer, the list's padding and the borders: what the rows do not fill
+  function chrome() {
+    const rs = view.getComputedStyle(root);
+    return root.querySelector('.panel-head').offsetHeight + tabsEl.offsetHeight + foot.offsetHeight
+      + px(view.getComputedStyle(rowsEl).paddingBottom) + px(rs.borderTopWidth) + px(rs.borderBottomWidth);
+  }
+
+  const limits = {
+    minWidth: MIN_WIDTH,
+    maxWidth: MAX_WIDTH,
+    height() {
+      if (root.classList.contains('collapsed')) return null;
+      const fixed = chrome();
+      return { min: fixed + MIN_ROWS * ROW_HEIGHT, max: fixed + ROWS * ROW_HEIGHT };
+    },
+  };
+
   function mark(state) {
     const [key, field] = MATCH[tab];
     for (const el of rowsEl.querySelectorAll('.rank-row')) {
@@ -182,6 +226,7 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     drawRows(pulse);
     mark(state);
     updated.textContent = footText(entry, now());
+    fit();
   }
 
   store.subscribe((state, keys) => {
@@ -202,5 +247,6 @@ export function mountTopPanel(root, { store, now = Date.now, onRow, onHover, fol
     /** after a change of screen size: the fold the layout decides for topCollapsed null */
     refold: () => setFolded(folded(store.get())),
     tabs: () => ({ list: [...tabsEl.children].map((b) => b.dataset.tab), tab, names: TABS }),
+    limits,
   };
 }

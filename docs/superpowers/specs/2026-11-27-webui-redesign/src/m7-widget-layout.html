@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Attack Map · Feedback-Entwurf · Widget-Layout</title>
+<link rel="stylesheet" href="assets/mock.css">
+<link rel="stylesheet" href="assets/feedback.css">
+</head>
+<body class="app feedback-layout">
+<header class="fb-header">
+  <h1 class="fb-brand"><a href="/">T-Pot</a><span>Attack Map</span><small>Layout bearbeiten</small></h1>
+  <div class="edit-tools">
+    <button class="mini-button" id="snap" type="button" aria-pressed="true">▦ Rasterausrichtung an</button>
+    <button class="mini-button" id="reset" type="button">Layout zurücksetzen</button>
+  </div>
+  <div class="fb-actions"><a class="mini-button" href="m6-feedback-live.html">Zur Karte</a><time class="fb-time"><b>00:00</b> CET</time></div>
+</header>
+
+<section class="stats-strip" aria-label="Angriffszahlen">
+  <article class="stat-card"><strong>31</strong><span>1 Minute</span><small>aktuell</small></article>
+  <article class="stat-card"><strong>1.842</strong><span>1 Stunde</span><small>aktuell</small></article>
+  <article class="stat-card current"><strong>412.857</strong><span>24 Stunden</span><small>aktuell</small></article>
+  <div class="stat-caption"><b>Widget-Anordnung</b>Nur Desktop ab 1280 px · Einstellungen werden lokal gespeichert</div>
+  <div class="stat-live"><span class="live" data-state="live">live</span><span class="cache">Cache aktuell</span></div>
+</section>
+
+<main class="layout-stage">
+  <section class="widget-canvas snap-on" id="widget-canvas" aria-label="Anpassbare Widget-Fläche">
+    <svg class="world" id="world" aria-hidden="true"></svg>
+    <p class="layout-tip">Ziehbare Kopfzeilen · Größenänderung an der Ecke · Einrasten am 24-px-Raster</p>
+    <div class="widget-grid" id="widget-grid">
+      <article class="widget-card w-donut" data-widget="distribution">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Attack-Distribution · 24 h</strong><button class="mini-button" type="button" data-collapse="distribution" aria-label="Attack-Distribution einklappen">⌃</button></header>
+        <div class="widget-body"><div class="donut" aria-label="Angriffe nach Protokollfamilie"></div><div class="mini-label">Remote shell 38 % · Web 18 % · Files 12 %</div><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-protocol" data-widget="protocols">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Protocol-Breakdown</strong><button class="mini-button" type="button" data-collapse="protocols" aria-label="Protocol-Breakdown einklappen">⌃</button></header>
+        <div class="widget-body">
+          <div class="proto-bars">
+            <div class="proto-bar"><span>SSH · 22</span><i style="--fc:var(--f-shell);width:84%"></i><b>41 %</b></div>
+            <div class="proto-bar"><span>HTTP · 80</span><i style="--fc:var(--f-web);width:51%"></i><b>18 %</b></div>
+            <div class="proto-bar"><span>SMB · 445</span><i style="--fc:var(--f-files);width:36%"></i><b>12 %</b></div>
+            <div class="proto-bar"><span>SMTP · 25</span><i style="--fc:var(--f-mail);width:20%"></i><b>4 %</b></div>
+            <div class="proto-bar"><span>DNS · 53</span><i style="--fc:var(--f-network);width:14%"></i><b>3 %</b></div>
+          </div><span class="resize-corner" aria-hidden="true"></span>
+        </div>
+      </article>
+      <article class="widget-card w-activity" data-widget="activity">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Activity-Timeline</strong><button class="mini-button" type="button" data-collapse="activity" aria-label="Activity-Timeline einklappen">⌃</button></header>
+        <div class="widget-body"><div class="mini-label">Intervall <b>30 Minuten⌄</b> · Vergleich mit Vortag</div><svg class="sparkline" viewBox="0 0 220 54" preserveAspectRatio="none" aria-label="Angriffsverlauf"><path d="M0 43 L18 37 L35 41 L52 24 L69 31 L87 16 L104 24 L121 11 L139 20 L156 8 L173 18 L191 6 L220 12" fill="none" stroke="#E20074" stroke-width="2"/><path d="M0 48 L18 40 L35 44 L52 36 L69 38 L87 28 L104 35 L121 26 L139 33 L156 24 L173 30 L191 23 L220 27" fill="none" stroke="#97B4D3" stroke-width="1"/></svg><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-honeypot" data-widget="honeypots">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Honeypot-Performance</strong><button class="mini-button" type="button" data-collapse="honeypots" aria-label="Honeypot-Performance einklappen">⌃</button></header>
+        <div class="widget-body"><div class="hp-bars"><div class="hp-bar"><span>Cowrie</span><i style="--fc:var(--magenta);width:82%"></i><b>168k</b></div><div class="hp-bar"><span>Honeytrap</span><i style="--fc:var(--key);width:48%"></i><b>84k</b></div><div class="hp-bar"><span>Dionaea</span><i style="--fc:var(--glass);width:31%"></i><b>52k</b></div><div class="hp-bar"><span>Sentrypeer</span><i style="--fc:var(--rose);width:17%"></i><b>27k</b></div></div><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-hourly" data-widget="hourly">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Threat-Heatmap · Tagesstunden</strong><button class="mini-button" type="button" data-collapse="hourly" aria-label="Threat-Heatmap einklappen">⌃</button></header>
+        <div class="widget-body"><div class="mini-label">Stunden UTC · alle Protokollfamilien</div><div class="hour-cells" aria-label="Angriffsdichte pro Tagesstunde"><i style="--heat:.15"></i><i style="--heat:.18"></i><i style="--heat:.2"></i><i style="--heat:.3"></i><i style="--heat:.4"></i><i style="--heat:.54"></i><i style="--heat:.68"></i><i style="--heat:.8"></i><i style="--heat:.93"></i><i style="--heat:.75"></i><i style="--heat:.54"></i><i style="--heat:.44"></i><i style="--heat:.36"></i><i style="--heat:.3"></i><i style="--heat:.24"></i><i style="--heat:.31"></i><i style="--heat:.42"></i><i style="--heat:.57"></i><i style="--heat:.7"></i><i style="--heat:.8"></i><i style="--heat:.6"></i><i style="--heat:.4"></i><i style="--heat:.26"></i><i style="--heat:.19"></i></div><div class="mini-label">00 ─────────── 12 ─────────── 23</div><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-ips" data-widget="ips">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Top-IPs · Reputation</strong><button class="mini-button" type="button" data-collapse="ips" aria-label="Top-IPs einklappen">⌃</button></header>
+        <div class="widget-body"><table class="small-table"><thead><tr><th>Rang</th><th>IP</th><th>Reputation</th><th>Protokoll</th><th>Zuletzt</th><th>Hits</th></tr></thead><tbody><tr><td>1</td><td class="ipk">203.0.113.47</td><td>known attacker</td><td>SSH · 22</td><td>00:00:07</td><td class="num">9.412</td></tr><tr><td>2</td><td class="ipk">198.51.100.23</td><td>mass scanner</td><td>SMTP · 25</td><td>00:00:06</td><td class="num">7.880</td></tr><tr><td>3</td><td class="ipk">192.0.2.181</td><td>mass scanner</td><td>HTTP · 80</td><td>23:59:58</td><td class="num">6.305</td></tr></tbody></table><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-countries" data-widget="countries">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Top-Countries</strong><button class="mini-button" type="button" data-collapse="countries" aria-label="Top-Countries einklappen">⌃</button></header>
+        <div class="widget-body"><table class="small-table"><thead><tr><th>Land</th><th>Top-Protokoll</th><th>Unique IPs</th><th>Letzte IP</th></tr></thead><tbody><tr><td>China</td><td>SSH · 22</td><td class="num">4.802</td><td class="ipk">203.0.113.47</td></tr><tr><td>Niederlande</td><td>SMTP · 25</td><td class="num">2.177</td><td class="ipk">198.51.100.23</td></tr><tr><td>USA</td><td>HTTP · 80</td><td class="num">1.904</td><td class="ipk">192.0.2.181</td></tr></tbody></table><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-feed" data-widget="feed">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Live Feed · Reputation und letzter Angriff</strong><button class="mini-button" type="button" data-collapse="feed" aria-label="Live Feed einklappen">⌃</button></header>
+        <div class="widget-body"><div class="widget-feed"><span class="mini-label">Zeit</span><span class="mini-label">Quelle · Protokoll</span><span class="mini-label">Reputation</span><span class="mini-label">Honeypot</span><span>00:00:07</span><span class="ipk">203.0.113.47 · SSH:22</span><span>known attacker</span><span>Cowrie</span><span>00:00:06</span><span class="ipk">198.51.100.23 · SMTP:25</span><span>mass scanner</span><span>Mailoney</span></div><span class="resize-corner" aria-hidden="true"></span></div>
+      </article>
+      <article class="widget-card w-status" data-widget="status">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Verbindung & Cache</strong><button class="mini-button" type="button" data-collapse="status" aria-label="Verbindung und Cache einklappen">⌃</button></header>
+        <div class="widget-body"><div class="mini-row"><span>Datenstrom</span><b style="color:var(--ok)">Verbunden</b></div><div class="mini-row"><span>Elasticsearch Pulse</span><span>vor 12 s</span></div><div class="mini-row"><span>Lokaler Cache</span><span>24 h · 8.241 Events</span></div></div>
+      </article>
+      <article class="widget-card w-stats" data-widget="stats">
+        <header class="widget-head"><span class="grip" aria-hidden="true">⋮⋮</span><strong>Angriffe · 1m / 1h / 24h</strong><button class="mini-button" type="button" data-collapse="stats" aria-label="Angriffsstatistik einklappen">⌄</button></header>
+        <div class="widget-body"><div class="mini-row"><span>1 Minute</span><b>31</b></div><div class="mini-row"><span>1 Stunde</span><b>1.842</b></div><div class="mini-row"><span>24 Stunden</span><b>412.857</b></div></div>
+      </article>
+    </div>
+    <p class="layout-footer">Demo-Anordnung · keine echten Daten</p>
+  </section>
+
+  <aside class="layout-settings" aria-label="Widget-Einstellungen">
+    <div class="settings-head"><h2>Widgets & Layout</h2><span>Desktop</span></div>
+    <div class="settings-tools">
+      <div class="setting-toggle"><span><b>Rasterausrichtung</b><small>24 px · optional, beim Ziehen einrastend</small></span><button class="switch" id="switch-snap" type="button" role="switch" aria-checked="true" aria-label="Am Raster ausrichten"></button></div>
+      <div class="setting-toggle"><span><b>Layout lokal gespeichert</b><small>Nur in diesem Browserprofil</small></span><strong class="save-status">Aktiv</strong></div>
+    </div>
+    <div class="widget-list" id="widget-list">
+      <p class="widget-group-title">Zurückgekehrte Widgets</p>
+      <div class="widget-setting" data-setting="stats"><label><input type="checkbox" checked><span>1m / 1h / 24h gleichzeitig</span></label><span class="state">eingeklappt</span><button type="button" data-collapse="stats" aria-label="Statistik ausklappen">⌄</button></div>
+      <div class="widget-setting" data-setting="distribution"><label><input type="checkbox" checked><span>Attack-Distribution</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="distribution" aria-label="Attack-Distribution einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="protocols"><label><input type="checkbox" checked><span>Protocol-Breakdown</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="protocols" aria-label="Protocol-Breakdown einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="activity"><label><input type="checkbox" checked><span>Activity-Timeline</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="activity" aria-label="Activity-Timeline einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="honeypots"><label><input type="checkbox" checked><span>Honeypot-Performance</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="honeypots" aria-label="Honeypot-Performance einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="hourly"><label><input type="checkbox" checked><span>Threat-Heatmap · Tagesstunden</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="hourly" aria-label="Threat-Heatmap einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="ips"><label><input type="checkbox" checked><span>Top-IPs-Tabelle</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="ips" aria-label="Top-IPs einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="countries"><label><input type="checkbox" checked><span>Top-Countries-Tabelle</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="countries" aria-label="Top-Countries einklappen">⌃</button></div>
+      <div class="widget-setting" data-setting="status"><label><input type="checkbox" checked><span>Verbindung & Cache</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="status" aria-label="Verbindung & Cache einklappen">⌃</button></div>
+      <p class="widget-group-title">Basis-Widget</p>
+      <div class="widget-setting" data-setting="feed"><label><input type="checkbox" checked><span>Live Feed</span></label><span class="state">ausgeklappt</span><button type="button" data-collapse="feed" aria-label="Live Feed einklappen">⌃</button></div>
+    </div>
+    <footer class="settings-footer"><span class="layout-footnote" id="save-state" aria-live="polite">Widgets lassen sich verschieben, skalieren und falten.</span><button class="mini-button" type="button" id="reset-side">Zurücksetzen</button></footer>
+  </aside>
+</main>
+
+<script src="assets/world.js"></script>
+<script src="assets/mock.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+  Mock.sprite();
+  const additions = [
+    { id: "mail", name: "Mail", css: "--f-mail", hex: "#A77CFF", share: 2.4, protos: "SMTP, SMTPS, POP3, IMAP" },
+    { id: "network", name: "Netzdienste", css: "--f-network", hex: "#35C8BC", share: 2.0, protos: "DNS, NTP, SNMP" },
+    { id: "vpn", name: "VPN & Proxy", css: "--f-vpn", hex: "#FF805A", share: 1.4, protos: "IPsec, PPTP, SOCKS" },
+    { id: "voice", name: "Voice & Messaging", css: "--f-voice", hex: "#65B7F0", share: 1.0, protos: "SIP, IRC, XMPP" },
+    { id: "cloud", name: "Container & Cloud", css: "--f-cloud", hex: "#D8BD55", share: 0.8, protos: "Docker, Kubernetes" },
+  ];
+  additions.forEach((family) => { Mock.FAM[family.id] = family; });
+  const otherIndex = Mock.FAMILIES.findIndex((family) => family.id === "other");
+  Mock.FAMILIES.splice(otherIndex, 0, ...additions);
+  Mock.FAM.other.share = 2.5;
+  Mock.world(document.getElementById("world"), { arcs: 60, seed: 42, centerLon: 10, centerLat: 18 });
+
+  const canvas = document.getElementById("widget-canvas");
+  const grid = document.getElementById("widget-grid");
+  const snap = document.getElementById("snap");
+  const snapSwitch = document.getElementById("switch-snap");
+  const STORAGE_KEY = "attack-map-layout-preview";
+  const widgetKeys = ["stats", "distribution", "protocols", "activity", "honeypots", "hourly", "ips", "countries", "status", "feed"];
+
+  function snapValue(value) {
+    return canvas.classList.contains("snap-on") ? Math.round(value / 24) * 24 : value;
+  }
+  function floatCard(card) {
+    if (card.style.position === "absolute") return;
+    const parent = grid.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    card.style.position = "absolute";
+    card.style.gridArea = "auto";
+    card.style.left = `${rect.left - parent.left}px`;
+    card.style.top = `${rect.top - parent.top}px`;
+    card.style.width = `${rect.width}px`;
+    card.style.height = `${rect.height}px`;
+  }
+  function setSnap(enabled) {
+    canvas.classList.toggle("snap-on", enabled);
+    snap.setAttribute("aria-pressed", String(enabled));
+    snap.textContent = `▦ Rasterausrichtung ${enabled ? "an" : "aus"}`;
+    snapSwitch.setAttribute("aria-checked", String(enabled));
+    save();
+  }
+  function save() {
+    const state = { snap: canvas.classList.contains("snap-on"), widgets: {} };
+    widgetKeys.forEach((key) => {
+      const card = document.querySelector(`[data-widget="${key}"]`);
+      const setting = document.querySelector(`[data-setting="${key}"]`);
+      state.widgets[key] = {
+        visible: !card.hidden,
+        collapsed: card.classList.contains("collapsed"),
+        layout: card.style.position === "absolute"
+          ? { left: card.style.left, top: card.style.top, width: card.style.width, height: card.style.height }
+          : null,
+      };
+      setting.querySelector("input").checked = !card.hidden;
+      setting.querySelector(".state").textContent = card.hidden ? "ausgeblendet" : card.classList.contains("collapsed") ? "eingeklappt" : "ausgeklappt";
+      const action = setting.querySelector("button");
+      action.textContent = card.classList.contains("collapsed") ? "⌄" : "⌃";
+      action.setAttribute("aria-label", card.classList.contains("collapsed") ? "Widget ausklappen" : "Widget einklappen");
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      document.getElementById("save-state").textContent = "Layout lokal gespeichert.";
+    } catch (error) {
+      document.getElementById("save-state").textContent = `Speichern nicht möglich: ${error.message}`;
+    }
+  }
+  function applyState(state) {
+    if (!state || typeof state !== "object") return;
+    if (typeof state.snap === "boolean") {
+      canvas.classList.toggle("snap-on", state.snap);
+      snap.setAttribute("aria-pressed", String(state.snap));
+      snap.textContent = `▦ Rasterausrichtung ${state.snap ? "an" : "aus"}`;
+      snapSwitch.setAttribute("aria-checked", String(state.snap));
+    }
+    widgetKeys.forEach((key) => {
+      const saved = state.widgets?.[key];
+      if (!saved) return;
+      const card = document.querySelector(`[data-widget="${key}"]`);
+      card.hidden = saved.visible === false;
+      card.classList.toggle("collapsed", saved.collapsed === true);
+      if (saved.layout && typeof saved.layout === "object") {
+        for (const property of ["left", "top", "width", "height"]) {
+          if (typeof saved.layout[property] === "string" && /^\d+(\.\d+)?px$/.test(saved.layout[property])) {
+            card.style[property] = saved.layout[property];
+          }
+        }
+        card.style.position = "absolute";
+        card.style.gridArea = "auto";
+      }
+    });
+    save();
+  }
+  function reset() {
+    widgetKeys.forEach((key) => {
+      const card = document.querySelector(`[data-widget="${key}"]`);
+      card.hidden = false;
+      card.classList.toggle("collapsed", key === "stats");
+      for (const property of ["position", "gridArea", "left", "top", "width", "height"]) card.style[property] = "";
+    });
+    setSnap(true);
+    save();
+  }
+
+  document.getElementById("widget-list").addEventListener("change", (event) => {
+    if (!event.target.matches('input[type="checkbox"]')) return;
+    const setting = event.target.closest("[data-setting]");
+    const card = document.querySelector(`[data-widget="${setting.dataset.setting}"]`);
+    card.hidden = !event.target.checked;
+    save();
+  });
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-collapse]");
+    if (!button) return;
+    const key = button.dataset.collapse;
+    const card = document.querySelector(`[data-widget="${key}"]`);
+    card.classList.toggle("collapsed");
+    save();
+  });
+  snap.addEventListener("click", () => setSnap(snap.getAttribute("aria-pressed") !== "true"));
+  snapSwitch.addEventListener("click", () => setSnap(snapSwitch.getAttribute("aria-checked") !== "true"));
+  document.getElementById("reset").addEventListener("click", reset);
+  document.getElementById("reset-side").addEventListener("click", reset);
+  let savedState;
+  try {
+    savedState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+  } catch (error) {
+    document.getElementById("save-state").textContent = `Gespeichertes Layout kann nicht gelesen werden: ${error.message}`;
+    reset();
+  }
+  if (savedState) applyState(savedState);
+
+  let pointerAction = null;
+  grid.addEventListener("pointerdown", (event) => {
+    const handle = event.target.closest(".resize-corner");
+    const header = event.target.closest(".widget-head");
+    if ((!handle && !header) || event.target.closest("button")) return;
+    const card = event.target.closest(".widget-card");
+    floatCard(card);
+    const parent = grid.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    pointerAction = {
+      card,
+      mode: handle ? "resize" : "move",
+      startX: event.clientX,
+      startY: event.clientY,
+      left: rect.left - parent.left,
+      top: rect.top - parent.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    card.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (!pointerAction) return;
+    const { card, mode, startX, startY, left, top, width, height } = pointerAction;
+    if (mode === "move") {
+      const maxLeft = grid.clientWidth - card.offsetWidth;
+      const maxTop = grid.clientHeight - card.offsetHeight;
+      card.style.left = `${Math.max(0, Math.min(maxLeft, snapValue(left + event.clientX - startX)))}px`;
+      card.style.top = `${Math.max(0, Math.min(maxTop, snapValue(top + event.clientY - startY)))}px`;
+    } else {
+      const maxWidth = grid.clientWidth - left;
+      const maxHeight = grid.clientHeight - top;
+      card.style.width = `${Math.max(180, Math.min(maxWidth, snapValue(width + event.clientX - startX)))}px`;
+      card.style.height = `${Math.max(64, Math.min(maxHeight, snapValue(height + event.clientY - startY)))}px`;
+    }
+  });
+  grid.addEventListener("pointerup", () => {
+    if (!pointerAction) return;
+    pointerAction = null;
+    save();
+  });
+</script>
+</body>
+</html>

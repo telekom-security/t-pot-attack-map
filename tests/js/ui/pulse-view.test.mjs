@@ -143,16 +143,16 @@ test('topRows builds the rows of each tab', () => {
   assert.equal(topRows(clean({ total: 0 }), 'countries')[0].share, 0);
 });
 
-test('familyShares always has the seven families in catalogue order', () => {
+test('familyShares always has all families in catalogue order', () => {
   const shares = familyShares(clean());
   assert.deepEqual(shares.map((f) => f.id), FAMILY_IDS);
   assert.equal(shares[0].label, 'Remote shell');
   assert.deepEqual([shares[0].count, shares[0].share], [600, 0.6]);
   const odd = familyShares(clean({ families: [{ id: 'evil', count: 5 }, { id: 'web', count: 5 }] }));
-  assert.equal(odd.length, 7);
+  assert.equal(odd.length, FAMILY_IDS.length);
   assert.deepEqual(odd.find((f) => f.id === 'web').share, 1);
   assert.equal(odd.find((f) => f.id === 'shell').count, 0);
-  assert.equal(familyShares(null).length, 7);
+  assert.equal(familyShares(null).length, FAMILY_IDS.length);
 });
 
 test('countryDetail is complete inside details and null outside', () => {

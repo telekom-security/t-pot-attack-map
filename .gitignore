@@ -13,3 +13,11 @@ tools/styles/node_modules/
 
 # Superpowers agent skills (obra/superpowers) – local only, not tracked
 .github/skills/
+
+# Generated/local-only inputs for the redesign mockups
+/docs/superpowers/specs/2026-11-27-webui-redesign/src/assets/world.js
+/docs/superpowers/specs/2026-11-27-webui-redesign/src/assets/fonts
+/docs/superpowers/specs/2026-11-27-webui-redesign/src/assets/flags
+
+# Playwright MCP console logs from local browser sessions
+.playwright-mcp/
